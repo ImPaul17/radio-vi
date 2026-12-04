@@ -24,6 +24,15 @@ STATION_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]{0,47}")
 EMPTY_SALT = bytes(16)
 EMPTY_HASH = bytes(32)
 
+# A session issued before the PIN migration cannot authorize access on its own.
+AUTHENTICATED_ACCOUNT = """
+    SELECT accounts.key FROM accounts
+    JOIN sessions ON sessions.account = accounts.key
+    JOIN account_pin_lengths AS lengths ON lengths.account = accounts.key
+        AND lengths.salt = accounts.salt AND lengths.length = 4
+    WHERE sessions.digest = ? AND sessions.expires > ?
+"""
+
 
 class CurrentPinMismatch(Exception):
     pass
@@ -174,10 +183,8 @@ class AccountStore:
         if digest is None:
             return None
         with self._connect() as db:
-            account = db.execute("""
-                SELECT accounts.key, accounts.salt, accounts.pin_hash FROM accounts
-                JOIN sessions ON sessions.account = accounts.key
-                WHERE sessions.digest = ? AND sessions.expires > ?
+            account = db.execute(f"""
+                SELECT key, salt, pin_hash FROM accounts WHERE key = ({AUTHENTICATED_ACCOUNT})
             """, (digest, int(time()))).fetchone()
         if account is None:
             return None
@@ -214,11 +221,9 @@ class AccountStore:
         with self._connect() as db:
             now = int(time())
             # Another PIN change, session revocation or admin reset may have happened during hashing.
-            updated = db.execute("""
+            updated = db.execute(f"""
                 UPDATE accounts SET salt = ?, pin_hash = ? WHERE key = ? AND salt = ? AND pin_hash = ?
-                AND (? IS NULL OR EXISTS (
-                    SELECT 1 FROM sessions WHERE digest = ? AND account = accounts.key AND expires > ?
-                ))
+                AND (? IS NULL OR key = ({AUTHENTICATED_ACCOUNT}))
             """, (new_salt, new_hash, key, salt, expected, session_digest, session_digest, now))
             if not updated.rowcount:
                 return None
@@ -272,10 +277,8 @@ class AccountStore:
 
     @staticmethod
     def _profile(db, digest, now):
-        result = db.execute("""
-            SELECT accounts.username, accounts.stations FROM accounts
-            JOIN sessions ON sessions.account = accounts.key
-            WHERE sessions.digest = ? AND sessions.expires > ?
+        result = db.execute(f"""
+            SELECT username, stations FROM accounts WHERE key = ({AUTHENTICATED_ACCOUNT})
         """, (digest, now)).fetchone()
         return {"username": result[0], "stations": json.loads(result[1])} if result else None
 
@@ -302,9 +305,7 @@ class AccountStore:
         if not compare_digest(self._media_signature(digest), signature):
             return False
         with self._connect() as db:
-            return db.execute(
-                "SELECT 1 FROM sessions WHERE digest = ? AND expires > ?", (digest, int(time())),
-            ).fetchone() is not None
+            return db.execute(AUTHENTICATED_ACCOUNT, (digest, int(time()))).fetchone() is not None
 
     def save_stations(self, token, stations):
         digest = token_digest(token)
@@ -313,9 +314,7 @@ class AccountStore:
         order = station_order(stations)
         now = int(time())
         with self._connect() as db:
-            db.execute("""
-                UPDATE accounts SET stations = ? WHERE key = (
-                    SELECT account FROM sessions WHERE digest = ? AND expires > ?
-                )
+            db.execute(f"""
+                UPDATE accounts SET stations = ? WHERE key = ({AUTHENTICATED_ACCOUNT})
             """, (order, digest, now))
             return self._profile(db, digest, now)
