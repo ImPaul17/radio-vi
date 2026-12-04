@@ -1,4 +1,5 @@
-import { mediaUrl } from "./media-url.js";
+import { mediaUrl, usesRemoteMedia } from "./media-url.js";
+import { authorizedAudioUrl, serviceFetch } from "./media-access.js";
 
 const mediaDirectory = mediaUrl("media/radio-local/");
 const availabilityTimeout = 6000;
@@ -15,7 +16,7 @@ function hasPremiere(track) {
 
 async function loadLibrary() {
   try {
-    const response = await fetch(new URL("manifest.json", mediaDirectory), {
+    const response = await serviceFetch(new URL("manifest.json", mediaDirectory), {
       cache: "no-store",
       signal: AbortSignal.timeout(availabilityTimeout),
     });
@@ -36,7 +37,7 @@ async function hasAudio(manifest, stationIds = Object.keys(manifest)) {
   const signal = AbortSignal.timeout(availabilityTimeout);
   try {
     await Promise.any(paths.map(async (path) => {
-      const response = await fetch(new URL(path, mediaDirectory), {
+      const response = await fetch(authorizedAudioUrl(new URL(path, mediaDirectory)), {
         cache: "no-store",
         headers: { Range: "bytes=0-63" },
         signal,
@@ -81,6 +82,7 @@ export function createRadioPlayer({ audio, tune, stationIds, onChange, onUpdate 
   let shuffleEnabled = false;
   let chapterEnd;
 
+  if (usesRemoteMedia) audio.crossOrigin = "anonymous";
   tune.src = new URL("tune.wav", mediaDirectory);
 
   const ready = loadLibrary().then(async (manifest) => {
@@ -126,9 +128,21 @@ export function createRadioPlayer({ audio, tune, stationIds, onChange, onUpdate 
 
   function loadTrack(playlist, index, time = 0) {
     trackIndex = index;
-    audio.src = new URL(playlist[index].src, mediaDirectory);
+    audio.src = authorizedAudioUrl(new URL(playlist[index].src, mediaDirectory));
     audio.currentTime = time;
     play();
+  }
+
+  if (usesRemoteMedia) {
+    window.addEventListener("radio-media-access-changed", () => {
+      const track = library?.[loadedStation]?.[trackIndex];
+      if (!hasAudioSource(track)) return;
+      const time = audio.currentTime;
+      const wasPlaying = requestedStation === loadedStation && !audio.paused;
+      audio.src = authorizedAudioUrl(new URL(track.src, mediaDirectory));
+      audio.currentTime = time;
+      if (wasPlaying) play();
+    });
   }
 
   function activateStation(id) {

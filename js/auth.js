@@ -1,3 +1,6 @@
+import { mediaUrl, usesRemoteMedia } from "./media-url.js";
+import { accessToken, clearAccess, serviceFetch, updateAccess } from "./media-access.js";
+
 export let session;
 
 const login = document.getElementById("login-panel");
@@ -11,19 +14,25 @@ const mobileDevice = navigator.userAgentData?.mobile === true || /iPhone|iPod|An
 document.documentElement.toggleAttribute("data-mobile-radio", mobileDevice);
 
 async function request(path, data) {
+  const requestToken = accessToken();
   const options = { cache: "no-store", signal: AbortSignal.timeout(7000) };
   if (data !== undefined) {
     options.method = "POST";
     options.headers = { "Content-Type": "application/json" };
     options.body = JSON.stringify(data);
   }
-  const response = await fetch(`/api/${path}`, options);
+  const response = await serviceFetch(mediaUrl(`api/${path}`), options);
+  const staleSession = usesRemoteMedia && requestToken !== accessToken();
   if (!response.ok) {
     const error = new Error("Error al conectar con Radio VI.");
     error.status = response.status;
+    error.staleSession = staleSession;
+    if (response.status === 401 && path !== "login" && !staleSession) clearAccess();
     throw error;
   }
-  return response.status === 204 ? undefined : response.json();
+  const result = response.status === 204 ? undefined : await response.json();
+  if (!usesRemoteMedia || requestToken === accessToken()) updateAccess(result);
+  return result;
 }
 
 export async function saveStations(stations) {
@@ -51,6 +60,7 @@ export async function logout() {
   } catch (error) {
     if (error.status !== 401) throw error;
   }
+  clearAccess();
   location.reload();
 }
 
@@ -121,7 +131,7 @@ async function confirmSession() {
     const current = await request("session");
     if (current.username !== session.username) location.reload();
   } catch (error) {
-    if (error.status === 401) location.reload();
+    if (error.status === 401 && !error.staleSession) location.reload();
   }
 }
 
@@ -150,20 +160,17 @@ form.addEventListener("submit", async (event) => {
 
 async function start() {
   showBackground();
-  const configured = document.querySelector('meta[name="radio-media-url"]').content.trim();
-  if (configured) {
-    const origin = new URL(configured);
-    if (origin.protocol !== "https:" || origin.username || origin.password) throw new Error("Origen no válido.");
-    if (origin.origin !== location.origin) {
-      const response = await fetch(new URL("/api/health", origin), {
-        credentials: "omit", cache: "no-store", signal: AbortSignal.timeout(6000),
-      });
-      if (!response.ok) throw new Error("Radio no disponible.");
-      const health = await response.json();
-      if (health.service !== "radio-vi" || !health.private || !health.ready) throw new Error("Radio no disponible.");
-      location.replace(new URL("/", origin));
-      return;
+  if (usesRemoteMedia) {
+    const origin = mediaUrl("");
+    if ((location.protocol === "https:" && origin.protocol !== "https:") || origin.username || origin.password) {
+      throw new Error("Origen no válido.");
     }
+    const response = await serviceFetch(mediaUrl("api/health"), {
+      cache: "no-store", signal: AbortSignal.timeout(6000),
+    }, false);
+    if (!response.ok) throw new Error("Radio no disponible.");
+    const health = await response.json();
+    if (health.service !== "radio-vi" || !health.private || !health.ready) throw new Error("Radio no disponible.");
   }
   await showMobileNotice();
   try {

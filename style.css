@@ -435,6 +435,12 @@ button.settings-option span { grid-column: 2 / 4; }
 .playback-panel-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; padding: 4px 8px 4px calc(var(--playlist-stick-size) + 12px); border-bottom: 1px solid #ffffff24; }
 .playback-panel-header h2 { margin: 0; font-size: 1.3rem; font-weight: 700; }
 .playback-panel-header > span { color: #eadfd9; white-space: nowrap; }
+.playback-panel:has(.playlist-window[data-event-groups]) .playback-panel-header h2 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: clamp(1rem, 3.2vw, 1.3rem);
+  line-height: 1.1;
+}
 .playlist-window {
   --playlist-group-height: 0px;
   --playlist-leading-offset: calc(var(--playlist-leading-group, 0) * var(--playlist-group-height));
@@ -442,7 +448,7 @@ button.settings-option span { grid-column: 2 / 4; }
   --playlist-last-offset: calc(var(--playlist-last-row, 0) * var(--playlist-row-height) + var(--playlist-last-groups, 0) * var(--playlist-group-height));
   position: relative;
 }
-.playlist-window[data-event-groups] { --playlist-group-height: clamp(14px, 2.8svh, 19px); }
+.playlist-window[data-event-groups] { --playlist-group-height: clamp(17px, 3.2svh, 22px); }
 .playlist-window::before {
   content: "";
   position: absolute;
@@ -520,12 +526,13 @@ button.settings-option span { grid-column: 2 / 4; }
   height: var(--playlist-group-height);
   margin: 0;
   padding-inline-start: 8px;
-  color: #f0ece9;
-  font-size: clamp(.74rem, 1.4vw, .95rem);
+  color: #fff;
+  font-size: clamp(.875rem, 1.6vw, 1.08rem);
+  font-weight: 700;
   letter-spacing: .04em;
   white-space: nowrap;
 }
-.playlist-group-heading::after { content: ""; flex: 1; height: 1px; background: #fff4; }
+.playlist-group-heading::after { content: ""; flex: 1; height: 1px; background: #fff7; }
 .playlist-entries li[data-group-start] > button { grid-row: 2; }
 .playlist-stop::before {
   content: "";

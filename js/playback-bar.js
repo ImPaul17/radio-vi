@@ -76,6 +76,7 @@ export function createPlaybackBar({ onChoose, onStep, onSeek, onToggle }) {
   const stops = $("playlist-stops");
   const panel = $("playlist-panel");
   const header = panel.querySelector(".playback-panel-header");
+  const playlistName = $("playlist-name");
   const mobile = document.documentElement.hasAttribute("data-mobile-radio");
   const playlistWindow = $("playlist-window");
   const playlistStick = playlistWindow.querySelector(".playlist-stick");
@@ -86,6 +87,7 @@ export function createPlaybackBar({ onChoose, onStep, onSeek, onToggle }) {
   let current;
   let queue = [];
   let playlistStation;
+  let stationName = playlistName.textContent;
   let active = -1;
   let selected = -1;
   let firstVisible = 0;
@@ -140,6 +142,8 @@ export function createPlaybackBar({ onChoose, onStep, onSeek, onToggle }) {
       playlistWindow.style.setProperty("--playlist-selected-groups", String(Math.max(0, selectedHeadings - leading)));
     }
     const chosen = queue[selected];
+    const heading = grouped && chosen?.album ? `${stationName} · ${chosen.album}` : stationName;
+    if (playlistName.textContent !== heading) playlistName.textContent = heading;
     selectButton.disabled = !chosen || Boolean(chosen.scheduled);
     if (chosen) {
       const label = chosen.scheduled ? scheduledLabel(chosen) : `Reproducir ${chosen.title}`;
@@ -230,7 +234,7 @@ export function createPlaybackBar({ onChoose, onStep, onSeek, onToggle }) {
       playlistStation = station.id;
       queue = state.queue;
       active = state.active;
-      $("playlist-name").textContent = station.name;
+      stationName = station.name;
       $("playlist-count").textContent = queue.length + (queue.length === 1 ? " pista" : " pistas");
       resetSelection(true);
       fitWindow();

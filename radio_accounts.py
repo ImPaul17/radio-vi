@@ -2,6 +2,7 @@
 
 from contextlib import contextmanager
 from hashlib import pbkdf2_hmac, sha256
+from hmac import digest as hmac_digest
 import json
 import os
 from pathlib import Path
@@ -16,6 +17,7 @@ PIN_ROUNDS = 600_000
 SESSION_AGE = 7 * 24 * 60 * 60
 PIN_PATTERN = re.compile(r"[0-9]{6,12}")
 TOKEN_PATTERN = re.compile(r"[A-Za-z0-9_-]{43}")
+MEDIA_TOKEN_PATTERN = re.compile(r"([0-9a-f]{64})\.([0-9a-f]{64})")
 STATION_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]{0,47}")
 EMPTY_SALT = bytes(16)
 EMPTY_HASH = bytes(32)
@@ -77,7 +79,13 @@ class AccountStore:
                     expires INTEGER NOT NULL
                 );
                 CREATE INDEX IF NOT EXISTS sessions_by_account ON sessions(account);
+                CREATE TABLE IF NOT EXISTS media_key (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    secret BLOB NOT NULL
+                );
             """)
+            db.execute("INSERT OR IGNORE INTO media_key (id, secret) VALUES (1, ?)", (token_bytes(32),))
+            self._media_key = db.execute("SELECT secret FROM media_key WHERE id = 1").fetchone()[0]
         if os.name == "posix":
             self.path.chmod(0o600)
 
@@ -200,6 +208,26 @@ class AccountStore:
             return None
         with self._connect() as db:
             return self._profile(db, digest, int(time()))
+
+    def _media_signature(self, digest):
+        return hmac_digest(self._media_key, b"radio-vi-media\x00" + digest, "sha256")
+
+    def media_token(self, session_token):
+        digest = token_digest(session_token)
+        if digest is not None:
+            return f"{digest.hex()}.{self._media_signature(digest).hex()}"
+
+    def allows_media(self, token):
+        match = MEDIA_TOKEN_PATTERN.fullmatch(token) if isinstance(token, str) else None
+        if not match:
+            return False
+        digest, signature = (bytes.fromhex(part) for part in match.groups())
+        if not compare_digest(self._media_signature(digest), signature):
+            return False
+        with self._connect() as db:
+            return db.execute(
+                "SELECT 1 FROM sessions WHERE digest = ? AND expires > ?", (digest, int(time())),
+            ).fetchone() is not None
 
     def save_stations(self, token, stations):
         digest = token_digest(token)

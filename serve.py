@@ -13,7 +13,7 @@ from pathlib import Path, PurePosixPath
 import re
 from threading import Lock
 from time import monotonic
-from urllib.parse import unquote
+from urllib.parse import parse_qs, unquote
 
 from controller_relay import ControllerRelay, RELAY_ROUTES, RelayError
 from fu_releases import start_fu_release_importer
@@ -27,8 +27,10 @@ MAX_CONTROLLER_BODY = 2048
 MAX_ACCOUNT_BODY = 8192
 SESSION_COOKIE = "radio_vi_session"
 HEALTH_ROUTE = "/api/health"
+PLAYBACK_ORIGIN = "https://impaul17.github.io"
 ACCOUNT_ROUTES = frozenset(("/api/login", "/api/logout", "/api/pin", "/api/stations"))
 HOST_RELAY_ROUTES = frozenset(("/controller/session", "/controller/poll", "/controller/close"))
+CORS_HEADERS = ("Authorization", "Content-Type", "Range", "If-Range")
 
 
 def public_files(root, *, media_only=False):
@@ -126,6 +128,16 @@ class RadioHandler(SimpleHTTPRequestHandler):
     def end_headers(self):
         if getattr(self, "private_response", False):
             self.send_header("Cache-Control", "private, no-store")
+        elif getattr(self, "revalidate_ui", False):
+            self.send_header("Cache-Control", "no-cache")
+        if getattr(self, "public_health_response", False):
+            self.send_header("Access-Control-Allow-Origin", "*")
+        else:
+            vary = "Origin, Access-Control-Request-Method, Access-Control-Request-Headers" if self.command == "OPTIONS" else "Origin"
+            self.send_header("Vary", vary)
+            if self.pages_request():
+                self.send_header("Access-Control-Allow-Origin", PLAYBACK_ORIGIN)
+                self.send_header("Access-Control-Expose-Headers", "Accept-Ranges, Content-Range")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("X-Content-Type-Options", "nosniff")
         super().end_headers()
@@ -154,6 +166,7 @@ class RadioHandler(SimpleHTTPRequestHandler):
         return payload
 
     def send_json(self, status, result, *, cookie=None, health=False):
+        self.public_health_response = health
         encoded = json.dumps(result, separators=(",", ":")).encode("utf-8")
         try:
             self.send_response(status)
@@ -162,15 +175,25 @@ class RadioHandler(SimpleHTTPRequestHandler):
             self.send_header("Content-Length", str(len(encoded)))
             if cookie:
                 self.send_header("Set-Cookie", cookie)
-            if health:
-                self.send_header("Access-Control-Allow-Origin", "*")
             self.end_headers()
             if self.command != "HEAD":
                 self.wfile.write(encoded)
         except (BrokenPipeError, ConnectionResetError):
             pass
 
+    def pages_request(self):
+        return getattr(self, "headers", {}).get("Origin") == PLAYBACK_ORIGIN
+
+    def same_origin_request(self):
+        origin = self.headers.get("Origin")
+        return origin is None or origin == f"{self.request_scheme()}://{self.headers.get('Host')}"
+
     def session_token(self):
+        if self.pages_request():
+            scheme, _, token = self.headers.get("Authorization", "").partition(" ")
+            return token if scheme.casefold() == "bearer" else None
+        if not self.same_origin_request():
+            return None
         try:
             cookie = SimpleCookie(self.headers.get("Cookie", "")).get(SESSION_COOKIE)
         except CookieError:
@@ -198,6 +221,27 @@ class RadioHandler(SimpleHTTPRequestHandler):
             raise RelayError(HTTPStatus.UNAUTHORIZED, "Inicia sesión para entrar en Radio VI.")
         return profile
 
+    def media_authorized(self):
+        if self.accounts.profile(self.session_token()) is not None:
+            return True
+        if not (self.pages_request() or self.same_origin_request()):
+            return False
+        try:
+            tokens = parse_qs(self.path.partition("?")[2], max_num_fields=16).get("mediaToken", [])
+        except ValueError:
+            return False
+        return len(tokens) == 1 and self.accounts.allows_media(tokens[0])
+
+    def send_profile(self, token, profile, *, issue_session=False):
+        if self.pages_request():
+            result = {**profile, "mediaToken": self.accounts.media_token(token)}
+            if issue_session:
+                result["sessionToken"] = token
+            self.send_json(HTTPStatus.OK, result)
+        else:
+            cookie = self.session_cookie(token) if issue_session else None
+            self.send_json(HTTPStatus.OK, profile, cookie=cookie)
+
     def login_source(self):
         try:
             return str(ip_address(self.headers.get("CF-Connecting-IP", "")))
@@ -219,7 +263,7 @@ class RadioHandler(SimpleHTTPRequestHandler):
             raise RelayError(HTTPStatus.UNAUTHORIZED, "Usuario o PIN incorrectos.")
         self.accounts.logout(self.session_token())
         token, profile = result
-        self.send_json(HTTPStatus.OK, profile, cookie=self.session_cookie(token))
+        self.send_profile(token, profile, issue_session=True)
 
     def change_pin(self, payload):
         profile = self.require_profile()
@@ -236,14 +280,15 @@ class RadioHandler(SimpleHTTPRequestHandler):
         if result is None:
             raise RelayError(HTTPStatus.UNAUTHORIZED, "Inicia sesión para entrar en Radio VI.")
         token, profile = result
-        self.send_json(HTTPStatus.OK, profile, cookie=self.session_cookie(token))
+        self.send_profile(token, profile, issue_session=True)
 
     def handle_account(self, payload):
         if self.path == "/api/login":
             self.login(payload)
         elif self.path == "/api/logout":
             self.accounts.logout(self.session_token())
-            self.send_json(HTTPStatus.OK, {}, cookie=self.session_cookie(age=0))
+            cookie = None if self.pages_request() else self.session_cookie(age=0)
+            self.send_json(HTTPStatus.OK, {}, cookie=cookie)
         elif self.path == "/api/pin":
             self.change_pin(payload)
         else:
@@ -261,8 +306,7 @@ class RadioHandler(SimpleHTTPRequestHandler):
             self.send_error(HTTPStatus.NOT_FOUND)
             return
         try:
-            origin = self.headers.get("Origin")
-            if origin is not None and origin != f"{self.request_scheme()}://{self.headers.get('Host')}":
+            if not (self.pages_request() or self.same_origin_request()):
                 raise RelayError(HTTPStatus.FORBIDDEN, "La solicitud debe venir de Radio VI.")
             if self.path in ACCOUNT_ROUTES:
                 self.handle_account(self.read_json(MAX_ACCOUNT_BODY))
@@ -273,6 +317,29 @@ class RadioHandler(SimpleHTTPRequestHandler):
             self.send_json(HTTPStatus.OK, result)
         except RelayError as error:
             self.send_json(error.status, {"error": str(error)})
+
+    def do_OPTIONS(self):
+        method = self.headers.get("Access-Control-Request-Method")
+        route = self.path.partition("?")[0]
+        if method == "POST":
+            known_route = route in ACCOUNT_ROUTES or route in RELAY_ROUTES
+        elif method in {"GET", "HEAD"}:
+            known_route = route in {HEALTH_ROUTE, "/api/session"} or self.public_path_allowed(
+                Path(self.translate_path(self.path))
+            )
+        else:
+            known_route = False
+        requested = {header.strip().casefold() for header in self.headers.get("Access-Control-Request-Headers", "").split(",") if header.strip()}
+        if not self.pages_request() or not known_route or not requested.issubset(
+            header.casefold() for header in CORS_HEADERS
+        ):
+            self.send_error(HTTPStatus.FORBIDDEN)
+            return
+        self.send_response(HTTPStatus.NO_CONTENT)
+        self.send_header("Access-Control-Allow-Methods", "GET, HEAD, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", ", ".join(CORS_HEADERS))
+        self.send_header("Access-Control-Max-Age", "600")
+        self.end_headers()
 
     def media_ready(self):
         root = Path(self.directory)
@@ -297,7 +364,7 @@ class RadioHandler(SimpleHTTPRequestHandler):
             return True
         if route == "/api/session":
             try:
-                self.send_json(HTTPStatus.OK, self.require_profile())
+                self.send_profile(self.session_token(), self.require_profile())
             except RelayError as error:
                 self.send_json(error.status, {"error": str(error)})
             return True
@@ -312,14 +379,20 @@ class RadioHandler(SimpleHTTPRequestHandler):
             super().do_HEAD()
 
     def log_request(self, code="-", size="-"):
+        route = getattr(self, "path", "").partition("?")[0]
         # A connected phone produces many small state requests.
-        if getattr(self, "path", None) in RELAY_ROUTES and code in (HTTPStatus.OK, HTTPStatus.NO_CONTENT):
+        if route in RELAY_ROUTES and code in (HTTPStatus.OK, HTTPStatus.NO_CONTENT):
             return
-        super().log_request(code, size)
+        self.log_message('"%s %s %s" %s %s', self.command or "", route, self.request_version, str(code), str(size))
+
+    def log_error(self, format, *args):
+        message, query, _ = (format % args).partition("?")
+        self.log_message("%s", message + (" [consulta omitida]" if query else ""))
 
     def send_head(self):
         self.remaining = None
         self.private_response = False
+        self.revalidate_ui = False
         path = Path(self.translate_path(self.path))
         if not self.public_path_allowed(path):
             self.send_error(HTTPStatus.NOT_FOUND)
@@ -327,11 +400,16 @@ class RadioHandler(SimpleHTTPRequestHandler):
         relative = path.relative_to(self.directory).as_posix()
         if private_file(relative):
             try:
-                self.require_profile()
+                if relative == MANIFEST_PATH:
+                    self.require_profile()
+                elif not self.media_authorized():
+                    raise RelayError(HTTPStatus.UNAUTHORIZED, "Inicia sesión para entrar en Radio VI.")
             except RelayError as error:
                 self.send_json(error.status, {"error": str(error)})
                 return None
             self.private_response = True
+        else:
+            self.revalidate_ui = relative == "." or path.suffix.lower() in {".html", ".js", ".css"}
 
         content_type = AUDIO_TYPES.get(path.suffix.lower())
         if not content_type or not path.is_file():

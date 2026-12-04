@@ -172,9 +172,15 @@
         <button class="playback-action" id="account-exit" type="button"><img class="controller-symbol" src="assets/controller-circle.png" alt="" width="27" height="27" draggable="false"> Atrás</button>
       </header>
       <p class="account-user">Usuario <strong id="account-name"></strong></p>
-      <div id="account-options" role="group" aria-label="Opciones de mi cuenta">
-        <button class="settings-option account-option" id="account-change-pin" type="button" aria-controls="account-pin-form" aria-expanded="false"><span>Cambiar PIN</span><img class="controller-symbol cross" src="assets/controller-cross.png" alt="" width="27" height="27" draggable="false"></button>
-        <button class="settings-option account-option" id="logout-button" type="button"><span>Cerrar sesión</span><img class="controller-symbol cross" src="assets/controller-cross.png" alt="" width="27" height="27" draggable="false"></button>
+      <div class="settings-options" id="account-options" role="group" aria-label="Opciones de mi cuenta">
+        <button class="settings-option" id="account-change-pin" type="button" aria-controls="account-pin-form" aria-expanded="false"><span>Cambiar PIN</span></button>
+        <button class="settings-option" id="logout-button" type="button"><span>Cerrar sesión</span></button>
+        <div class="settings-stops" role="group" aria-label="Selector de mi cuenta">
+          <button class="settings-stop" type="button" aria-label="Seleccionar cambiar PIN" aria-pressed="true"></button>
+          <button class="settings-stop" type="button" aria-label="Seleccionar cerrar sesión" aria-pressed="false"></button>
+        </div>
+        <img id="account-guide" src="assets/right-stick.png" alt="" width="31" height="31" draggable="false">
+        <button class="playback-action" id="account-select" type="button" aria-label="Confirmar Cambiar PIN"><img class="controller-symbol cross" src="assets/controller-cross.png" alt="" width="27" height="27" draggable="false"></button>
       </div>
       <form id="account-pin-form" method="post" hidden>
         <label>PIN actual

@@ -25,35 +25,37 @@
 #account-panel :is(p, legend) { margin: 0; }
 #account-name { overflow-wrap: anywhere; }
 
-#account-options {
-  --guide-size: 30px;
-  position: relative;
-  display: grid;
-  grid-auto-rows: 44px;
-  text-transform: uppercase;
-}
-#account-options::before {
-  content: "";
+#account-options { text-transform: uppercase; }
+#account-options .settings-option span { opacity: 1; }
+#account-options button:focus-visible { text-shadow: none; }
+#account-options button:focus-visible > img { filter: none; }
+
+#account-guide, #account-select {
   position: absolute;
-  top: 22px;
-  bottom: 22px;
-  left: 14px;
-  width: 2px;
-  background: #fff8;
+  width: var(--guide-size);
+  transition: transform 210ms ease;
 }
-.account-option::before {
-  content: "";
-  justify-self: center;
-  width: 12px;
-  height: 12px;
-  border: 1px solid #fff;
-  border-radius: 50%;
-  background: #17141b;
+#account-guide {
+  inset-block-start: calc((var(--guide-step) - var(--guide-size)) / 2);
+  inset-inline-start: 0;
+  height: var(--guide-size);
+  cursor: ns-resize;
+  touch-action: none;
+  user-select: none;
+  transform: translateY(clamp(0px, calc(var(--guide-index) * var(--guide-step) + var(--guide-drag-offset, 0px)), calc(var(--guide-last) * var(--guide-step))));
 }
-.account-option[data-selected]::before { background: #fff; }
-.account-option img { opacity: 0; transition: opacity 150ms ease; }
-.account-option[data-selected] img { opacity: 1; }
-.account-option:active img { transform: var(--button-pressed); }
+#account-options.dragging #account-guide { transition: none; }
+#account-select {
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  display: grid;
+  place-items: center;
+  height: var(--guide-step);
+  min-height: 0;
+  padding: 0;
+  transform: translateY(calc(var(--guide-index) * var(--guide-step)));
+}
+#account-panel #account-select:focus-visible { scale: none; }
 
 #account-pin-form, #account-pin-form label { display: grid; gap: 5px; }
 #account-pin-form { gap: 10px; }

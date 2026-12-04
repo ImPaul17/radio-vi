@@ -4,6 +4,7 @@ import "./radio-font.js";
 const screen = document.getElementById("controller-controls");
 const statusLine = document.getElementById("controller-status");
 const disconnectButton = document.getElementById("controller-disconnect");
+const exitLink = document.getElementById("controller-exit");
 const portrait = matchMedia("(orientation: portrait)");
 const scene = new URLSearchParams(location.search).get("scene");
 if (["coast", "marsh", "city", "harbor", "road", "club"].includes(scene)) {
@@ -187,7 +188,6 @@ document.addEventListener("visibilitychange", () => {
 portrait.addEventListener("change", releaseInputs);
 
 function disconnect() {
-  if (disconnectButton.hidden) return;
   releaseInputs();
   controller.close();
 }
@@ -202,6 +202,11 @@ disconnectButton.addEventListener("pointercancel", (event) => {
 disconnectButton.addEventListener("pointerup", (event) => {
   if (event.pointerId !== disconnectPointer) return;
   disconnectPointer = undefined;
-  if (disconnectButton.contains(document.elementFromPoint(event.clientX, event.clientY))) disconnect();
+  if (!disconnectButton.hidden && disconnectButton.contains(document.elementFromPoint(event.clientX, event.clientY))) disconnect();
 });
-disconnectButton.addEventListener("click", disconnect);
+disconnectButton.addEventListener("click", () => {
+  if (!disconnectButton.hidden) disconnect();
+});
+exitLink.addEventListener("click", (event) => {
+  if (!event.defaultPrevented && event.button === 0 && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) disconnect();
+});

@@ -49,19 +49,24 @@ jobs:
           placeholder = '<meta name="radio-media-url" content="">'
           output = Path("dist")
           output.mkdir()
+          revision = environ["GITHUB_SHA"][:12]
+          module_path = f"js-{revision}"
+          stylesheets = ("style.css", "auth.css", "my-stations.css", "account.css", "controller.css")
           media_url = escape(url.rstrip("/"), quote=True)
           for filename in ("index.html", "controller.html"):
               html = Path(filename).read_text(encoding="utf-8")
               if html.count(placeholder) != 1:
                   raise SystemExit(f"Falta la etiqueta de configuración radio-media-url en {filename}.")
-              (output / filename).write_text(
-                  html.replace(placeholder, f'<meta name="radio-media-url" content="{media_url}">'),
-                  encoding="utf-8",
-              )
-          for filename in ("style.css", "auth.css", "my-stations.css", "account.css", "controller.css", ".nojekyll"):
+              html = html.replace(placeholder, f'<meta name="radio-media-url" content="{media_url}">')
+              html = html.replace('src="js/', f'src="{module_path}/')
+              for stylesheet in stylesheets:
+                  html = html.replace(f'href="{stylesheet}"', f'href="{stylesheet}?v={revision}"')
+              (output / filename).write_text(html, encoding="utf-8")
+          for filename in (*stylesheets, ".nojekyll"):
               copy2(filename, output / filename)
           for directory in ("assets", "js"):
               copytree(directory, output / directory, ignore=ignore_patterns(".*"))
+          copytree("js", output / module_path, ignore=ignore_patterns(".*"))
           PY
       - name: Subir la interfaz
         uses: actions/upload-pages-artifact@v5

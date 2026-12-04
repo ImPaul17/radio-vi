@@ -31,7 +31,7 @@ La reproducción usa los archivos locales del juego. Las descripciones de GTA 6 
 
 ## Acceso privado y servidor
 
-[GitHub Pages](https://impaul17.github.io/radio-vi/) comprueba el estado del servidor y abre la radio en el origen HTTPS indicado en `RADIO_MEDIA_URL`. El servidor del PC aloja la interfaz privada y exige una sesión para leer el catálogo y reproducir los audios. También conecta la pestaña de Radio VI con el móvil emparejado.
+[GitHub Pages](https://impaul17.github.io/radio-vi/) aloja la interfaz. El servidor del PC, en el origen HTTPS indicado en `RADIO_MEDIA_URL`, exige una sesión para leer el catálogo y obtener acceso al audio. También conecta la pestaña de Radio VI con el móvil emparejado. La sesión web se guarda en la pestaña que inició sesión.
 
 En Windows, abre **Radio VI.exe** desde `dist/`. Pulsa **Usuarios**, escribe el nombre y un PIN de 6 a 12 dígitos, y pulsa **Crear usuario**. Los cambios se aplican al momento. Desde el mismo panel puedes cambiar un PIN o retirar el acceso. Las cuentas y las selecciones se guardan en `%LOCALAPPDATA%/Radio VI/accounts.sqlite3`.
 

@@ -145,6 +145,8 @@ const accountPanel = createAccountPanel({
   getUsername: () => session.username,
   onChangePin: changePin,
   onLogout: logout,
+  onMove: () => player.playTune(),
+  onSelect: playPowerSound,
   onViewChange(open) {
     settingsControl.showAccount(open);
     playPowerSound();
@@ -530,6 +532,7 @@ wireControls({
     if (settingsControl.isOpen()) {
       if (controllerPairing.isOpen()) {
         if (action === "exitMenu" || action === "toggleSettings") settingsControl.back();
+        else if (action === "confirm" || action === "cross") controllerPairing.activateFocus();
         return true;
       }
       if (action === "exitMenu" || action === "toggleSettings") settingsControl.close();

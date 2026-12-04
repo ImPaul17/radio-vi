@@ -141,6 +141,12 @@ export function createControllerPairing({ relay, getScene, onViewChange, onPaire
     },
     isOpen: () => !panel.hidden,
     closeView,
+    activateFocus() {
+      if (panel.hidden) return;
+      const focused = document.activeElement?.closest("button, a[href]");
+      const active = focused && panel.contains(focused) && !focused.closest("[hidden]") && !focused.disabled;
+      (active ? focused : back).click();
+    },
     nextGamepad() {
       if (state !== "connected") return undefined;
       const frame = frames.shift();

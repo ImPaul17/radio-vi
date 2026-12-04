@@ -15,7 +15,10 @@
     <div class="controller-photo" aria-hidden="true"></div>
     <header class="controller-status">
       <p id="controller-status" role="status">Conectando con Radio VI…</p>
-      <button id="controller-disconnect" type="button" hidden>Desconectar</button>
+      <div class="controller-status-actions">
+        <a id="controller-exit" href="./"><img src="assets/controller-circle.png" alt="" width="22" height="22" draggable="false"> Atrás</a>
+        <button id="controller-disconnect" type="button" hidden>Desconectar</button>
+      </div>
     </header>
     <div class="controller-deck" id="controller-controls" inert>
       <div class="shoulders shoulders-left" role="group" aria-label="Gatillos izquierdos">

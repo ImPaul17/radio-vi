@@ -1,3 +1,5 @@
+import { serviceFetch } from "./media-access.js";
+
 const buttonsCount = 17;
 const axesCount = 4;
 const heartbeatInterval = 1200;
@@ -33,12 +35,12 @@ async function send(base, path, body, { signal, timeout = 12000, keepalive = fal
   else signal?.addEventListener("abort", abort, { once: true });
   const timer = setTimeout(abort, timeout);
   try {
-    const response = await fetch(new URL(`controller/${path}`, base), {
+    const response = await serviceFetch(new URL(`controller/${path}`, base), {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
       cache: "no-store", credentials: hostRoutes.has(path) ? "same-origin" : "omit",
       referrerPolicy: "no-referrer", keepalive,
       signal: controller.signal,
-    });
+    }, hostRoutes.has(path));
     if (!response.ok) {
       const error = new Error(`El servidor del mando respondió con ${response.status}.`);
       error.status = response.status;
