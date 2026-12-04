@@ -2,7 +2,7 @@ import { bindSwipe } from "./controls.js";
 
 const storageKey = "radio-vi-settings";
 
-function readPreferences() {
+export function readPreferences() {
   try {
     return JSON.parse(localStorage.getItem(storageKey)) ?? {};
   } catch {

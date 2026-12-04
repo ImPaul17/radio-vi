@@ -10,6 +10,7 @@ import { radioFontReady } from "./radio-font.js";
 import { session, changePin, getPinLength, logout, saveStations, verifyPin } from "./auth.js";
 import { createAccountPanel } from "./account.js";
 import { createMyStationsEditor } from "./my-stations.js";
+import { setPinSoundsEnabled } from "./pin-sounds.js";
 
 const $ = (id) => document.getElementById(id);
 const allStations = [
@@ -134,6 +135,7 @@ const settingsControl = createSettingsControl({
     return controllerPairing.closeView();
   },
   onEffectsChange(enabled) {
+    setPinSoundsEnabled(enabled);
     for (const effect of [tuneAudio, powerAudio]) {
       effect.muted = !enabled;
       if (effect.muted) effect.pause();

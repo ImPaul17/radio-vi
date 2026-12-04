@@ -1,3 +1,5 @@
+import { playPinDigit } from "./pin-sounds.js";
+
 const columns = 3;
 const directions = {
   left: [0, -1],
@@ -82,19 +84,25 @@ export function createPinKeypad(host, { onComplete, onEdit }) {
     input.focus({ preventScroll: true });
   }
 
-  function update(value) {
+  function update(value, digitPressed = false) {
     if (busy) return;
     clearTimeout(submission);
     input.value = value.replace(/[^0-9]/g, "").slice(0, input.maxLength);
     const entered = input.value.length;
     input.setSelectionRange(entered, entered);
     render();
+    if (digitPressed) playPinDigit();
     onEdit?.();
     if (entered === length || (allowLegacy && entered > length && entered >= 6)) {
       submission = setTimeout(() => {
         if (!busy && !host.closest("[hidden]")) onComplete(input.value);
       }, 160);
     }
+  }
+
+  function editKey(key) {
+    if (key === "Backspace") update(input.value.slice(0, -1));
+    else if (input.value.length < input.maxLength) update(input.value + key, true);
   }
 
   function move(action) {
@@ -131,13 +139,15 @@ export function createPinKeypad(host, { onComplete, onEdit }) {
     } else move(action);
   }
 
-  input.addEventListener("input", () => update(input.value));
+  input.addEventListener("input", (event) => {
+    update(input.value, event.inputType === "insertText" && /^[0-9]$/.test(event.data ?? ""));
+  });
   input.addEventListener("click", () => input.setSelectionRange(input.value.length, input.value.length));
   host.addEventListener("pointerdown", clearGamepadFocus);
   host.addEventListener("click", (event) => {
     const key = event.target.closest(".radio-pin-key");
     if (!key || key.disabled) return;
-    update(key === erase ? input.value.slice(0, -1) : input.value + key.dataset.digit);
+    editKey(key === erase ? "Backspace" : key.dataset.digit);
   });
   host.addEventListener("keydown", (event) => {
     if (busy || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
@@ -150,7 +160,7 @@ export function createPinKeypad(host, { onComplete, onEdit }) {
       event.preventDefault();
     } else if (event.target !== input && (event.key === "Backspace" || /^[0-9]$/.test(event.key))) {
       event.preventDefault();
-      update(event.key === "Backspace" ? input.value.slice(0, -1) : input.value + event.key);
+      editKey(event.key);
     }
   });
 

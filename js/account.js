@@ -1,5 +1,6 @@
 import { bindSwipe } from "./controls.js";
 import { createPinKeypad } from "./pin-keypad.js";
+import { playInvalidPin } from "./pin-sounds.js";
 
 const pinTitles = {
   current: "PIN actual",
@@ -142,13 +143,17 @@ export function createAccountPanel({ getUsername, getPinLength, onVerifyPin, onC
       if (pin === newPin) void savePin();
       else {
         newPin = "";
+        playInvalidPin();
         showPinStep("new", "Los PIN no coinciden. Elige el nuevo PIN de nuevo.");
       }
     }
   }
 
   function verificationError(error, fallback) {
-    if (error.status === 403) return "El PIN actual es incorrecto.";
+    if (error.status === 403) {
+      playInvalidPin();
+      return "El PIN actual es incorrecto.";
+    }
     if (error.status === 429) return "Demasiados intentos. Prueba más tarde.";
     return fallback;
   }

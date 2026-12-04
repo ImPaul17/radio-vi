@@ -2,6 +2,7 @@ import { mediaUrl, usesRemoteMedia } from "./media-url.js";
 import { accessToken, clearAccess, serviceFetch, updateAccess } from "./media-access.js";
 import { wireLoginGamepad } from "./login-gamepad.js";
 import { createPinKeypad } from "./pin-keypad.js";
+import { playInvalidPin } from "./pin-sounds.js";
 
 export let session;
 
@@ -266,6 +267,7 @@ async function completePin(pin) {
   const migrating = step === "confirm";
   if (migrating && pin !== newPin) {
     newPin = "";
+    playInvalidPin();
     showLoginStep("new", "Los PIN no coinciden. Elige el nuevo PIN de nuevo.");
     return;
   }
@@ -284,6 +286,7 @@ async function completePin(pin) {
     } else await enter(authenticated);
   } catch (error) {
     if (!login.hidden) {
+      if (error.status === 401) playInvalidPin();
       const message = error.status === 429 ? "Demasiados intentos. Prueba más tarde."
         : [400, 401].includes(error.status) ? "Usuario o PIN incorrectos."
           : migrating ? "No se pudo cambiar el PIN. Vuelve a identificarte."
