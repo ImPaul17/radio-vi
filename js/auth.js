@@ -1,5 +1,6 @@
 import { mediaUrl, usesRemoteMedia } from "./media-url.js";
 import { accessToken, clearAccess, serviceFetch, updateAccess } from "./media-access.js";
+import { wireLoginGamepad } from "./login-gamepad.js";
 
 export let session;
 
@@ -15,6 +16,7 @@ const pinHint = document.getElementById("login-pin-hint");
 const pinSlots = document.getElementById("login-pin-slots");
 const deleteButton = document.getElementById("login-pin-delete");
 const backButton = document.getElementById("login-pin-back");
+const formatSwitch = document.getElementById("login-pin-format-switch");
 const usernameInput = form.elements.username;
 const pinInput = form.elements.pin;
 const newPinPattern = /^[0-9]{4}$/;
@@ -26,10 +28,6 @@ const slots = Array.from({ length: 12 }, () => {
   return slot;
 });
 const pinSteps = {
-  verify: {
-    title: "Introduce tu PIN",
-    hint: "Si tienes un PIN anterior, introdúcelo completo.",
-  },
   new: {
     title: "Elige un PIN nuevo",
     hint: "Tu cuenta ahora usa un PIN de cuatro cifras.",
@@ -44,6 +42,9 @@ let username = "";
 let previousPin = "";
 let newPin = "";
 let submitting = false;
+let verificationLength = 4;
+let usePreviousFormat = false;
+let stopLoginGamepad;
 const mobileNoticeKey = "radio-vi-mobile-notice";
 const mobileDevice = navigator.userAgentData?.mobile === true || /iPhone|iPod|Android.*Mobile/i.test(navigator.userAgent) || (
   matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) <= 650
@@ -64,7 +65,7 @@ async function request(path, data) {
     const error = new Error("Error al conectar con Radio VI.");
     error.status = response.status;
     error.staleSession = staleSession;
-    if (response.status === 401 && path !== "login" && path !== "pin/migrate" && !staleSession) clearAccess();
+    if (response.status === 401 && !["login", "pin/migrate", "pin/format"].includes(path) && !staleSession) clearAccess();
     throw error;
   }
   const result = response.status === 204 ? undefined : await response.json();
@@ -137,6 +138,7 @@ async function showUnavailable() {
   document.body.removeAttribute("data-loading-covers");
   document.body.setAttribute("data-radio-unavailable", "");
   login.hidden = true;
+  stopLoginGamepad?.();
   notice.hidden = false;
   image.src = image.dataset.src;
   image.decode().then(() => {
@@ -152,11 +154,13 @@ function showLogin() {
   login.hidden = false;
   void import("./radio-font.js");
   showLoginStep("username");
+  stopLoginGamepad = wireLoginGamepad(form);
 }
 
 async function enter(accountSession) {
   session = accountSession;
   login.hidden = true;
+  stopLoginGamepad?.();
   clearPinMigration();
   form.reset();
   document.body.setAttribute("data-loading-covers", "");
@@ -174,13 +178,16 @@ async function confirmSession() {
 }
 
 function validPin() {
-  return newPinPattern.test(pinInput.value) ||
-    (step === "verify" && previousPinPattern.test(pinInput.value));
+  if (step !== "verify" || (verificationLength === 4 && !usePreviousFormat)) {
+    return newPinPattern.test(pinInput.value);
+  }
+  if (usePreviousFormat) return previousPinPattern.test(pinInput.value);
+  return pinInput.value.length === verificationLength && previousPinPattern.test(pinInput.value);
 }
 
 function renderPin() {
   const entered = pinInput.value.length;
-  const shown = entered <= 4 ? 4 : Math.min(entered + 1, slots.length);
+  const shown = step !== "verify" ? 4 : usePreviousFormat ? Math.max(6, entered) : verificationLength;
   slots.forEach((slot, index) => {
     slot.hidden = index >= shown;
     slot.classList.toggle("is-filled", index < entered);
@@ -193,23 +200,32 @@ function renderPin() {
 function showLoginStep(nextStep, error = "") {
   step = nextStep;
   form.dataset.loginStep = step;
-  const details = pinSteps[step];
-  userStep.hidden = Boolean(details);
-  continueButton.disabled = Boolean(details);
-  usernameInput.readOnly = Boolean(details);
-  pinStep.hidden = !details;
-  pinStep.disabled = !details || submitting;
+  const enteringPin = step !== "username";
+  userStep.hidden = enteringPin;
+  continueButton.disabled = enteringPin;
+  usernameInput.readOnly = enteringPin;
+  pinStep.hidden = !enteringPin;
+  pinStep.disabled = !enteringPin || submitting;
   pinInput.value = "";
   errorText.textContent = error;
-  if (!details) {
+  if (!enteringPin) {
+    verificationLength = 4;
+    usePreviousFormat = false;
     usernameInput.focus();
     return;
   }
+  const verifying = step === "verify";
+  const details = !verifying ? pinSteps[step] : {
+    title: verificationLength > 4 || usePreviousFormat ? "Introduce tu PIN anterior" : "Introduce tu PIN",
+    hint: usePreviousFormat ? "Introduce el PIN completo." : `Introduce las ${verificationLength} cifras de tu PIN.`,
+  };
   pinTitle.textContent = details.title;
   pinHint.textContent = details.hint;
-  submit.setAttribute("aria-label", step === "verify" ? "Entrar" : "Confirmar PIN");
-  pinInput.maxLength = step === "verify" ? 12 : 4;
-  pinInput.autocomplete = step === "verify" ? "current-password" : "new-password";
+  formatSwitch.hidden = !verifying || verificationLength !== 4;
+  formatSwitch.textContent = usePreviousFormat ? "Usar PIN de cuatro cifras" : "Usar PIN anterior";
+  submit.setAttribute("aria-label", verifying ? "Entrar" : "Confirmar PIN");
+  pinInput.maxLength = verifying ? (usePreviousFormat ? 12 : verificationLength) : 4;
+  pinInput.autocomplete = verifying ? "current-password" : "new-password";
   renderPin();
   if (!submitting) pinInput.focus();
 }
@@ -252,6 +268,11 @@ pinStep.addEventListener("click", (event) => {
 });
 deleteButton.addEventListener("click", () => editPin("Backspace"));
 backButton.addEventListener("click", backLoginStep);
+formatSwitch.addEventListener("click", () => {
+  if (submitting || step !== "verify" || formatSwitch.hidden) return;
+  usePreviousFormat = !usePreviousFormat;
+  showLoginStep("verify");
+});
 form.addEventListener("keydown", (event) => {
   if (step === "username" || submitting || event.ctrlKey || event.altKey || event.metaKey) return;
   if (event.key === "Escape") {
@@ -271,8 +292,23 @@ form.addEventListener("submit", async (event) => {
   if (submitting) return;
   if (step === "username") {
     username = usernameInput.value.trim();
-    if (username) showLoginStep("verify");
-    else errorText.textContent = "Introduce tu usuario.";
+    if (!username) {
+      errorText.textContent = "Introduce tu usuario.";
+      return;
+    }
+    errorText.textContent = "";
+    submitting = true;
+    continueButton.disabled = true;
+    usernameInput.readOnly = true;
+    try {
+      const { length } = await request("pin/format", { username });
+      if (Number.isInteger(length) && length >= 6 && length <= 12) verificationLength = length;
+    } catch {
+      // The verification step can still accept an older PIN when the length is unavailable.
+    } finally {
+      submitting = false;
+      showLoginStep("verify");
+    }
     return;
   }
   if (!validPin()) return;
@@ -297,6 +333,8 @@ form.addEventListener("submit", async (event) => {
       : await request("login", { username, pin });
     if (authenticated.migrationRequired) {
       previousPin = pin;
+      verificationLength = pin.length;
+      usePreviousFormat = false;
       showLoginStep("new");
     } else await enter(authenticated);
   } catch (error) {

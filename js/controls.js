@@ -32,6 +32,9 @@ const stickBindings = [
   [1, -1, "modeUp"],
   [1, 1, "modeDown"],
 ];
+const gridStickBindings = [
+  [0, -1, "left"], [0, 1, "right"], [1, -1, "up"], [1, 1, "down"],
+];
 
 const repeatableActions = new Set([
   "left", "right", "up", "down", "previous", "next",
@@ -91,12 +94,15 @@ export function bindSwipe(element, onSwipe, showDrag) {
   }, { capture: true });
 }
 
-export function wireControls({ onAction, getContext, isActive = () => true, onGamepadChange, getRemoteGamepad, subscribeRemoteGamepad }) {
+export function wireControls({
+  onAction, getContext, isActive = () => true, onGamepadChange, getRemoteGamepad, subscribeRemoteGamepad,
+  keyboard = true, gridNavigation = false,
+}) {
   const heldKeys = new Map();
   let connected = false;
   let previousGamepads = new Map();
   let frameId = null;
-  let skipGamepadActions = false;
+  let skipGamepadActions = true;
 
   function handleKeyDown(event) {
     if (!isActive() || event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
@@ -202,9 +208,11 @@ export function wireControls({ onAction, getContext, isActive = () => true, onGa
 
       const useHorizontalVolume = context === "volume-adjust" && Math.abs(leftX) > Math.abs(leftY);
       const useHorizontalStick = context === "radio" || useHorizontalVolume;
-      const stickPositions = [useHorizontalStick ? leftX : -leftY, gamepad.axes?.[3] ?? 0];
-      for (const [stick, sign, action] of stickBindings) {
-        if (stick === 0 && leftStickContext !== context) continue;
+      const horizontalGrid = Math.abs(leftX) >= Math.abs(leftY);
+      const stickPositions = gridNavigation ? [horizontalGrid ? leftX : 0, horizontalGrid ? 0 : leftY]
+        : [useHorizontalStick ? leftX : -leftY, gamepad.axes?.[3] ?? 0];
+      for (const [stick, sign, action] of gridNavigation ? gridStickBindings : stickBindings) {
+        if ((gridNavigation || stick === 0) && leftStickContext !== context) continue;
         const magnitude = sign * stickPositions[stick];
         const held = previous?.has(action);
         if (magnitude > (held ? 0.35 : 0.65)) {
@@ -228,8 +236,10 @@ export function wireControls({ onAction, getContext, isActive = () => true, onGa
     }
   }
 
-  window.addEventListener("keydown", handleKeyDown);
-  window.addEventListener("keyup", handleKeyUp);
+  if (keyboard) {
+    window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("keyup", handleKeyUp);
+  }
   window.addEventListener("blur", pauseControls);
   onGamepadChange?.(false);
   const unsubscribeRemote = subscribeRemoteGamepad?.(scheduleGamepadPoll);

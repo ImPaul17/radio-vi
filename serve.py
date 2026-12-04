@@ -36,7 +36,7 @@ MAX_ACCOUNT_BODY = 8192
 SESSION_COOKIE = "radio_vi_session"
 HEALTH_ROUTE = "/api/health"
 PLAYBACK_ORIGIN = "https://impaul17.github.io"
-ACCOUNT_ROUTES = frozenset(("/api/login", "/api/logout", "/api/pin", "/api/pin/migrate", "/api/stations"))
+ACCOUNT_ROUTES = frozenset(("/api/login", "/api/logout", "/api/pin", "/api/pin/format", "/api/pin/migrate", "/api/stations"))
 HOST_RELAY_ROUTES = frozenset(("/controller/session", "/controller/poll", "/controller/close"))
 CORS_HEADERS = ("Authorization", "Content-Type", "Range", "If-Range")
 
@@ -111,6 +111,8 @@ class LoginAttempts:
 
 
 class RadioHandler(SimpleHTTPRequestHandler):
+    pin_format_attempts = LoginAttempts()
+
     def __init__(self, *args, relay, accounts, attempts, pin_attempts, allowed_files, media_paths, **kwargs):
         self.relay = relay
         self.accounts = accounts
@@ -318,6 +320,10 @@ class RadioHandler(SimpleHTTPRequestHandler):
             self.send_json(HTTPStatus.OK, {}, cookie=cookie)
         elif self.path == "/api/pin":
             self.change_pin(payload)
+        elif self.path == "/api/pin/format":
+            account = self.account_key(payload)
+            self.check_attempt(self.pin_format_attempts, account)
+            self.send_json(HTTPStatus.OK, {"length": self.accounts.pin_length(account)})
         elif self.path == "/api/pin/migrate":
             self.migrate_pin(payload)
         else:

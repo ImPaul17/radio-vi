@@ -88,6 +88,11 @@ class AccountStore:
                     pin_hash BLOB NOT NULL,
                     stations TEXT NOT NULL DEFAULT '[]'
                 );
+                CREATE TABLE IF NOT EXISTS account_pin_lengths (
+                    account TEXT PRIMARY KEY REFERENCES accounts(key) ON DELETE CASCADE,
+                    salt BLOB NOT NULL,
+                    length INTEGER NOT NULL CHECK (length = 4 OR length BETWEEN 6 AND 12)
+                );
                 CREATE TABLE IF NOT EXISTS sessions (
                     digest BLOB PRIMARY KEY,
                     account TEXT NOT NULL REFERENCES accounts(key) ON DELETE CASCADE,
@@ -124,6 +129,7 @@ class AccountStore:
             )
             if not result.rowcount:
                 raise ValueError("Ya existe un usuario con ese nombre.")
+            self._record_pin_length(db, key, salt, len(pin))
 
     def list_users(self):
         with self._connect() as db:
@@ -141,7 +147,27 @@ class AccountStore:
         with self._connect() as db:
             if not db.execute("UPDATE accounts SET salt = ?, pin_hash = ? WHERE key = ?", (salt, digest, key)).rowcount:
                 raise ValueError("No se encontró ese usuario.")
+            self._record_pin_length(db, key, salt, len(pin))
             db.execute("DELETE FROM sessions WHERE account = ?", (key,))
+
+    def pin_length(self, key):
+        with self._connect() as db:
+            recorded = db.execute("""
+                SELECT lengths.length FROM accounts
+                JOIN account_pin_lengths AS lengths ON lengths.account = accounts.key AND lengths.salt = accounts.salt
+                WHERE accounts.key = ?
+            """, (key,)).fetchone()
+        return recorded[0] if recorded else 4
+
+    @staticmethod
+    def _record_pin_length(db, key, salt, length):
+        # A concurrent reset or an older desktop launcher can rotate the salt.
+        db.execute("""
+            INSERT INTO account_pin_lengths (account, salt, length)
+            SELECT key, salt, ? FROM accounts WHERE key = ? AND salt = ?
+            ON CONFLICT(account) DO UPDATE SET salt = excluded.salt, length = excluded.length
+            WHERE account_pin_lengths.salt != excluded.salt OR account_pin_lengths.length != excluded.length
+        """, (length, key, salt))
 
     def change_pin(self, token, current_pin, new_pin):
         digest = token_digest(token)
@@ -186,6 +212,7 @@ class AccountStore:
             """, (new_salt, new_hash, key, salt, expected, session_digest, session_digest, now))
             if not updated.rowcount:
                 return None
+            self._record_pin_length(db, key, new_salt, len(new_pin))
             db.execute("DELETE FROM sessions WHERE account = ?", (key,))
             db.execute(
                 "INSERT INTO sessions (digest, account, expires) VALUES (?, ?, ?)",
@@ -206,10 +233,12 @@ class AccountStore:
         credentials = self._verify_pin(key, pin)
         if credentials is None:
             return None
+        salt, expected = credentials
         if legacy_pin:
+            with self._connect() as db:
+                self._record_pin_length(db, key, salt, len(pin))
             return PIN_MIGRATION_REQUIRED
 
-        salt, expected = credentials
         token = token_urlsafe(32)
         digest = token_digest(token)
         now = int(time())
@@ -221,6 +250,7 @@ class AccountStore:
             """, (digest, now + SESSION_AGE, key, salt, expected))
             if not created.rowcount:
                 return None
+            self._record_pin_length(db, key, salt, len(pin))
             profile = self._profile(db, digest, now)
         return token, profile
 
