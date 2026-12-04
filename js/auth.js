@@ -16,7 +16,6 @@ const pinHint = document.getElementById("login-pin-hint");
 const pinSlots = document.getElementById("login-pin-slots");
 const deleteButton = document.getElementById("login-pin-delete");
 const backButton = document.getElementById("login-pin-back");
-const formatSwitch = document.getElementById("login-pin-format-switch");
 const usernameInput = form.elements.username;
 const pinInput = form.elements.pin;
 const newPinPattern = /^[0-9]{4}$/;
@@ -28,6 +27,10 @@ const slots = Array.from({ length: 12 }, () => {
   return slot;
 });
 const pinSteps = {
+  verify: {
+    title: "Introduce tu PIN",
+    hint: "",
+  },
   new: {
     title: "Elige un PIN nuevo",
     hint: "Tu cuenta ahora usa un PIN de cuatro cifras.",
@@ -43,7 +46,6 @@ let previousPin = "";
 let newPin = "";
 let submitting = false;
 let verificationLength = 4;
-let usePreviousFormat = false;
 let stopLoginGamepad;
 const mobileNoticeKey = "radio-vi-mobile-notice";
 const mobileDevice = navigator.userAgentData?.mobile === true || /iPhone|iPod|Android.*Mobile/i.test(navigator.userAgent) || (
@@ -178,16 +180,13 @@ async function confirmSession() {
 }
 
 function validPin() {
-  if (step !== "verify" || (verificationLength === 4 && !usePreviousFormat)) {
-    return newPinPattern.test(pinInput.value);
-  }
-  if (usePreviousFormat) return previousPinPattern.test(pinInput.value);
-  return pinInput.value.length === verificationLength && previousPinPattern.test(pinInput.value);
+  return newPinPattern.test(pinInput.value) ||
+    (step === "verify" && previousPinPattern.test(pinInput.value));
 }
 
 function renderPin() {
   const entered = pinInput.value.length;
-  const shown = step !== "verify" ? 4 : usePreviousFormat ? Math.max(6, entered) : verificationLength;
+  const shown = step !== "verify" ? 4 : Math.max(verificationLength, entered, entered > 4 ? 6 : 4);
   slots.forEach((slot, index) => {
     slot.hidden = index >= shown;
     slot.classList.toggle("is-filled", index < entered);
@@ -210,21 +209,16 @@ function showLoginStep(nextStep, error = "") {
   errorText.textContent = error;
   if (!enteringPin) {
     verificationLength = 4;
-    usePreviousFormat = false;
     usernameInput.focus();
     return;
   }
   const verifying = step === "verify";
-  const details = !verifying ? pinSteps[step] : {
-    title: verificationLength > 4 || usePreviousFormat ? "Introduce tu PIN anterior" : "Introduce tu PIN",
-    hint: usePreviousFormat ? "Introduce el PIN completo." : `Introduce las ${verificationLength} cifras de tu PIN.`,
-  };
-  pinTitle.textContent = details.title;
-  pinHint.textContent = details.hint;
-  formatSwitch.hidden = !verifying || verificationLength !== 4;
-  formatSwitch.textContent = usePreviousFormat ? "Usar PIN de cuatro cifras" : "Usar PIN anterior";
+  const { title, hint } = pinSteps[step];
+  pinTitle.textContent = title;
+  pinHint.hidden = !hint;
+  pinHint.textContent = hint;
   submit.setAttribute("aria-label", verifying ? "Entrar" : "Confirmar PIN");
-  pinInput.maxLength = verifying ? (usePreviousFormat ? 12 : verificationLength) : 4;
+  pinInput.maxLength = verifying ? slots.length : 4;
   pinInput.autocomplete = verifying ? "current-password" : "new-password";
   renderPin();
   if (!submitting) pinInput.focus();
@@ -268,11 +262,6 @@ pinStep.addEventListener("click", (event) => {
 });
 deleteButton.addEventListener("click", () => editPin("Backspace"));
 backButton.addEventListener("click", backLoginStep);
-formatSwitch.addEventListener("click", () => {
-  if (submitting || step !== "verify" || formatSwitch.hidden) return;
-  usePreviousFormat = !usePreviousFormat;
-  showLoginStep("verify");
-});
 form.addEventListener("keydown", (event) => {
   if (step === "username" || submitting || event.ctrlKey || event.altKey || event.metaKey) return;
   if (event.key === "Escape") {
@@ -334,7 +323,6 @@ form.addEventListener("submit", async (event) => {
     if (authenticated.migrationRequired) {
       previousPin = pin;
       verificationLength = pin.length;
-      usePreviousFormat = false;
       showLoginStep("new");
     } else await enter(authenticated);
   } catch (error) {

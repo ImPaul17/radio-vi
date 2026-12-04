@@ -165,11 +165,6 @@ body:has(.radio-login:not([hidden])) :is(.selector, .playback-dock) { visibility
   background: #e8e4eb45;
   outline: none;
 }
-#login-form[data-gamepad-input] #login-pin-format-switch:enabled:focus {
-  color: #fff;
-  outline: none;
-  scale: 1.06;
-}
 .radio-pin-key:enabled:active { transform: translateY(1px) scale(.96); }
 .radio-pin-key:disabled { opacity: .45; }
 

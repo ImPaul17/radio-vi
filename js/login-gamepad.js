@@ -11,7 +11,6 @@ const direction = {
 export function wireLoginGamepad(form) {
   const keys = Array.from(form.querySelectorAll(".radio-pin-key"));
   const rowCount = keys.length / columns;
-  const formatSwitch = form.querySelector("#login-pin-format-switch");
   const back = form.querySelector("#login-pin-back");
   const continueButton = form.querySelector("#login-continue");
   const clearHighlight = () => form.removeAttribute("data-gamepad-input");
@@ -42,12 +41,9 @@ export function wireLoginGamepad(form) {
         return;
       }
 
-      const focusableSwitch = formatSwitch && !formatSwitch.hidden && !formatSwitch.matches(":disabled");
-      const target = document.activeElement;
-      const inFormat = focusableSwitch && target === formatSwitch;
-      const index = Math.max(keys.indexOf(target), 0);
+      const index = Math.max(keys.indexOf(document.activeElement), 0);
       if (action === "cross") {
-        const key = inFormat ? formatSwitch : keys[index];
+        const key = keys[index];
         focus(key);
         key.click();
         return;
@@ -56,14 +52,10 @@ export function wireLoginGamepad(form) {
       const move = direction[action];
       if (!move) return;
       const [rowDelta, colDelta] = move;
-      const row = inFormat ? rowCount : Math.floor(index / columns);
-      const col = inFormat ? 1 : index % columns;
+      const row = Math.floor(index / columns);
+      const col = index % columns;
       const nextRow = row + rowDelta;
-      if (nextRow < 0 || nextRow > rowCount) return;
-      if (nextRow === rowCount) {
-        if (rowDelta > 0 && focusableSwitch) focus(formatSwitch);
-        return;
-      }
+      if (nextRow < 0 || nextRow >= rowCount) return;
       if (colDelta) {
         for (let nextCol = col + colDelta; nextCol >= 0 && nextCol < columns; nextCol += colDelta) {
           const key = keys[nextRow * columns + nextCol];
