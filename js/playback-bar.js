@@ -11,8 +11,15 @@ function timeLabel(value) {
   return String(Math.floor(seconds / 60)).padStart(2, "0") + ":" + String(seconds % 60).padStart(2, "0");
 }
 
-function trackRow(entry, index) {
+function trackRow(entry, index, heading, grouped) {
   const row = document.createElement("li");
+  if (heading) {
+    row.setAttribute("data-group-start", "");
+    const label = document.createElement("h3");
+    label.className = "playlist-group-heading";
+    label.textContent = heading;
+    row.append(label);
+  }
   const button = document.createElement("button");
   button.type = "button";
   button.dataset.index = index;
@@ -33,7 +40,7 @@ function trackRow(entry, index) {
     row.append(button);
     return row;
   }
-  const credits = [entry.artist, entry.album].filter(Boolean).join(" · ");
+  const credits = [entry.artist, grouped ? "" : entry.album].filter(Boolean).join(" · ");
   if (credits) {
     const attribution = document.createElement("span");
     attribution.textContent = credits;
@@ -48,11 +55,12 @@ function trackRow(entry, index) {
   return row;
 }
 
-function trackStop(entry, index) {
+function trackStop(entry, index, heading) {
   const stop = document.createElement("button");
   stop.type = "button";
   stop.className = "playlist-stop";
   stop.dataset.index = index;
+  stop.toggleAttribute("data-group-start", Boolean(heading));
   stop.tabIndex = -1;
   const label = entry.scheduled ? `${entry.title} · ${scheduledLabel(entry)}` : entry.title;
   stop.setAttribute("aria-label", `Seleccionar ${label}`);
@@ -88,21 +96,33 @@ export function createPlaybackBar({ onChoose, onStep, onSeek, onToggle }) {
   let lastWheelDirection = 0;
   let scrubKey = "";
 
+  function groupHeading(index, first) {
+    const album = queue[index].album;
+    return album && (index === first || album !== queue[index - 1].album) ? album : "";
+  }
+
   function renderWindow({ rebuild = false, focus = false } = {}) {
     const hadRowFocus = list.contains(document.activeElement);
     const visibleRows = Math.min(queue.length, windowRows);
+    const grouped = playlistStation === "fu-soundz";
     if (rebuild || renderedFirst !== firstVisible || renderedRows !== visibleRows) {
       const tracks = queue.slice(firstVisible, firstVisible + visibleRows);
-      list.replaceChildren(...tracks.map((track, row) => trackRow(track, firstVisible + row)));
-      stops.replaceChildren(...tracks.map((track, row) => trackStop(track, firstVisible + row)));
+      const headings = tracks.map((_, row) => grouped ? groupHeading(firstVisible + row, firstVisible) : "");
+      list.replaceChildren(...tracks.map((track, row) => trackRow(track, firstVisible + row, headings[row], grouped)));
+      stops.replaceChildren(...tracks.map((track, row) => trackStop(track, firstVisible + row, headings[row])));
+      playlistWindow.toggleAttribute("data-event-groups", grouped);
       renderedFirst = firstVisible;
       renderedRows = visibleRows;
     }
 
+    let headings = 0;
+    let selectedHeadings = 0;
     for (const [row, entry] of [...list.children].entries()) {
-      const button = entry.firstElementChild;
+      const button = entry.lastElementChild;
       const index = firstVisible + row;
       const isSelected = index === selected;
+      if (entry.hasAttribute("data-group-start")) headings++;
+      if (isSelected) selectedHeadings = headings;
       button.toggleAttribute("data-selected", isSelected);
       button.tabIndex = isSelected ? 0 : -1;
       stops.children[row].setAttribute("aria-pressed", String(isSelected));
@@ -113,6 +133,12 @@ export function createPlaybackBar({ onChoose, onStep, onSeek, onToggle }) {
     playlistWindow.toggleAttribute("data-empty", !visibleRows);
     playlistWindow.style.setProperty("--playlist-last-row", String(Math.max(0, visibleRows - 1)));
     playlistWindow.style.setProperty("--playlist-selected-row", String(Math.max(0, selected - firstVisible)));
+    if (grouped) {
+      const leading = Number(list.firstElementChild?.hasAttribute("data-group-start") ?? false);
+      playlistWindow.style.setProperty("--playlist-leading-group", String(leading));
+      playlistWindow.style.setProperty("--playlist-last-groups", String(headings - leading));
+      playlistWindow.style.setProperty("--playlist-selected-groups", String(Math.max(0, selectedHeadings - leading)));
+    }
     const chosen = queue[selected];
     selectButton.disabled = !chosen || Boolean(chosen.scheduled);
     if (chosen) {
@@ -120,7 +146,7 @@ export function createPlaybackBar({ onChoose, onStep, onSeek, onToggle }) {
       selectButton.setAttribute("aria-label", label);
     }
     if (focus || hadRowFocus) {
-      const target = list.children[selected - firstVisible]?.firstElementChild ?? toggle;
+      const target = list.children[selected - firstVisible]?.lastElementChild ?? toggle;
       if (target !== document.activeElement) target.focus({ preventScroll: true });
     }
   }
@@ -137,10 +163,23 @@ export function createPlaybackBar({ onChoose, onStep, onSeek, onToggle }) {
 
   function fitWindow() {
     if (!mobile || !isOpen()) return;
-    const rowHeight = list.firstElementChild?.getBoundingClientRect().height;
+    const rowHeight = list.firstElementChild?.lastElementChild?.getBoundingClientRect().height;
     if (!rowHeight) return;
     const available = panel.getBoundingClientRect().height - header.getBoundingClientRect().height;
-    const rows = Math.max(1, Math.min(maxVisibleRows, Math.floor(available / rowHeight)));
+    const headingHeight = list.querySelector(".playlist-group-heading")?.getBoundingClientRect().height ?? 0;
+    let rows = Math.max(1, Math.min(maxVisibleRows, Math.floor(available / rowHeight)));
+    if (headingHeight) {
+      // Reserve enough room for every possible window so crossing an event boundary does not change capacity.
+      const fits = (size) => queue.every((_, start) => {
+        const end = Math.min(queue.length, start + size);
+        let headings = 0;
+        for (let index = start; index < end; index++) {
+          if (groupHeading(index, start)) headings++;
+        }
+        return (end - start) * rowHeight + headings * headingHeight <= available + 0.1;
+      });
+      while (rows > 1 && !fits(rows)) rows--;
+    }
     if (windowRows === rows) return;
     windowRows = rows;
     centerSelection();
@@ -194,6 +233,7 @@ export function createPlaybackBar({ onChoose, onStep, onSeek, onToggle }) {
       $("playlist-name").textContent = station.name;
       $("playlist-count").textContent = queue.length + (queue.length === 1 ? " pista" : " pistas");
       resetSelection(true);
+      fitWindow();
     } else if (active !== state.active) {
       active = state.active;
       renderWindow();

@@ -34,6 +34,7 @@ HOST_RELAY_ROUTES = frozenset(("/controller/session", "/controller/poll", "/cont
 def public_files(root, *, media_only=False):
     paths = {
         "index.html", "style.css", "auth.css", "my-stations.css", "account.css", "controller.html", "controller.css",
+        "assets/favicon.ico",
         "media/fonts/GTAArtDeco-Condensed-Bold.ttf",
         f"{MEDIA_DIRECTORY}/power.wav",
         f"{MEDIA_DIRECTORY}/tune.wav",

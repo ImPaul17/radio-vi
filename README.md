@@ -25,7 +25,7 @@ Desde la carpeta del proyecto, ejecuta `python serve.py` y abre [Radio VI](http:
 
 El reproductor carga `media/radio-local/manifest.json`. Reproduce las emisiones continuas y avanza entre los cortes en las demás emisoras. En el selector se muestra el título del corte cuando el catálogo de audio lo identifica. Guarda el PNG de cada emisora a 1500 × 1500 en `media/logos/png/` y su WebP para la interfaz en `assets/covers/`. `media/` está excluida de Git. Las fotografías de fondo están acreditadas en `assets/`.
 
-En **FU Soundz**, los estrenos pendientes muestran su fecha en la lista. El servidor comprueba el canal oficial de FU Movement mientras está encendido e incorpora el audio de cada batalla a su posición cuando el vídeo está disponible. Para importar estos audios usa yt-dlp y FFmpeg.
+En **FU Soundz**, la lista separa las pistas por evento y muestra la fecha de los estrenos pendientes. El servidor comprueba el canal oficial de FU Movement mientras está encendido e incorpora el audio de cada batalla a su posición cuando el vídeo está disponible. Para importar estos audios usa yt-dlp y FFmpeg.
 
 La reproducción usa los archivos locales del juego. Las descripciones de GTA 6 Radio y los [créditos oficiales](https://www.rockstargames.com/VI/credits) sirven para identificar canciones e intérpretes. En las emisiones continuas el título cambia al llegar a una marca del audio local. Los capítulos pendientes de identificar se muestran por número. Cuando hay créditos de composición, se pueden consultar al pasar el puntero sobre el nombre del intérprete.
 
