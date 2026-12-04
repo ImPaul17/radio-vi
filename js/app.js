@@ -6,7 +6,7 @@ import { createPlaybackBar } from "./playback-bar.js";
 import { createVolumeControl } from "./volume.js";
 import { createSettingsControl } from "./settings.js";
 import { createControllerPairing } from "./controller-pairing.js";
-import "./radio-font.js";
+import { radioFontReady } from "./radio-font.js";
 
 const $ = (id) => document.getElementById(id);
 const shelves = { extra: extraRadioShelf, radio: radioShelf, demand: demandShelf };
@@ -17,6 +17,8 @@ const photos = ["coast", "marsh", "city", "harbor", "road", "club"];
 const scenes = [...document.querySelectorAll(".scene-photo")];
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const cards = $("cards");
+const radioControls = [cards.closest("main"), $("playback-dock")];
+const unavailableNotice = $("radio-unavailable");
 const coverImages = new Map();
 const maxCoverWait = 6000;
 const dial = $("dial");
@@ -43,6 +45,7 @@ let tuningAnimation;
 const player = createRadioPlayer({
   audio: stationAudio,
   tune: tuneAudio,
+  stationIds: [...radioShelf, ...extraRadioShelf, ...demandShelf].map(({ id }) => id),
   onChange(track) {
     nowPlaying = track;
     renderInfo();
@@ -402,7 +405,7 @@ const radioActions = {
 };
 
 wireControls({
-  isActive: () => !document.body.hasAttribute("data-loading-covers"),
+  isActive: () => !radioControls[0].inert,
   getRemoteGamepad: controllerPairing.nextGamepad,
   subscribeRemoteGamepad: controllerPairing.subscribeGamepad,
   getContext() {
@@ -462,7 +465,21 @@ wireControls({
   },
 });
 
-preloadCovers().then(() => {
+Promise.all([preloadCovers(), player.ready]).then(([, available]) => {
   render();
+  for (const control of radioControls) control.inert = !available;
+  document.body.toggleAttribute("data-radio-unavailable", !available);
+  unavailableNotice.hidden = available;
   document.body.removeAttribute("data-loading-covers");
+  if (!available) showNoticeLettering();
 });
+
+function showNoticeLettering() {
+  const image = unavailableNotice.querySelector("img");
+  image.src = image.dataset.src;
+  image.decode().then(() => {
+    unavailableNotice.classList.add("has-lettering");
+    image.hidden = false;
+  }, () => {});
+  radioFontReady.then((available) => unavailableNotice.classList.toggle("has-radio-font", available));
+}

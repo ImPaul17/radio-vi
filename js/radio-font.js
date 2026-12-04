@@ -5,4 +5,4 @@ const source = `local("GTAArtDeco Condensed Bold"), local("GTAArtDeco-CondensedB
 
 const font = new FontFace("GTA Art Deco Condensed", source, { weight: "700", display: "swap" });
 document.fonts.add(font);
-font.load().catch(() => {});
+export const radioFontReady = font.load().then(() => true, () => false);

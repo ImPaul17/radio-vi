@@ -1,15 +1,51 @@
 import { mediaUrl } from "./media-url.js";
 
 const mediaDirectory = mediaUrl("media/radio-local/");
+const availabilityTimeout = 6000;
 
 async function loadLibrary() {
   try {
-    const response = await fetch(new URL("manifest.json", mediaDirectory));
-    if (response.ok) return await response.json() ?? {};
+    const response = await fetch(new URL("manifest.json", mediaDirectory), {
+      cache: "no-store",
+      signal: AbortSignal.timeout(availabilityTimeout),
+    });
+    if (response.ok) {
+      const manifest = await response.json();
+      return Object.fromEntries(Object.entries(manifest ?? {}).filter(([, tracks]) => (
+        Array.isArray(tracks) && tracks.length && tracks.every((track) => typeof track?.src === "string" && track.src.trim())
+      )));
+    }
   } catch {
     // The local media directory may be missing on a fresh checkout.
   }
   return {};
+}
+
+async function hasAudio(manifest, stationIds = Object.keys(manifest)) {
+  const paths = stationIds.map((id) => manifest[id]?.[0].src).filter(Boolean).slice(0, 3);
+  const signal = AbortSignal.timeout(availabilityTimeout);
+  try {
+    await Promise.any(paths.map(async (path) => {
+      const response = await fetch(new URL(path, mediaDirectory), {
+        cache: "no-store",
+        headers: { Range: "bytes=0-63" },
+        signal,
+      });
+      const reader = response.body?.getReader();
+      try {
+        if (response.ok && response.headers.get("content-type")?.startsWith("audio/")) {
+          const sample = await reader?.read();
+          if (sample?.value?.byteLength) return;
+        }
+      } finally {
+        reader?.cancel().catch(() => {});
+      }
+      throw new Error("Audio no disponible");
+    }));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function shuffleDeck(length, active = -1) {
@@ -21,7 +57,7 @@ function shuffleDeck(length, active = -1) {
   return shuffled;
 }
 
-export function createRadioPlayer({ audio, tune, onChange, onUpdate = () => {} }) {
+export function createRadioPlayer({ audio, tune, stationIds, onChange, onUpdate = () => {} }) {
   const positions = new Map();
   const queues = new Map();
   const shuffleStates = new Map();
@@ -37,10 +73,12 @@ export function createRadioPlayer({ audio, tune, onChange, onUpdate = () => {} }
 
   tune.src = new URL("tune.wav", mediaDirectory);
 
-  loadLibrary().then((manifest) => {
+  const ready = loadLibrary().then(async (manifest) => {
     library = manifest;
+    const available = await hasAudio(manifest, stationIds);
     if (requestedStation) playStation(requestedStation);
     onUpdate();
+    return available;
   });
 
   function updateCaption() {
@@ -314,5 +352,5 @@ export function createRadioPlayer({ audio, tune, onChange, onUpdate = () => {} }
     });
   }
 
-  return { playStation, pause, playTune, getPlayback, playQueueEntry, stepQueue, seek, setShuffle };
+  return { ready, playStation, pause, playTune, getPlayback, playQueueEntry, stepQueue, seek, setShuffle };
 }

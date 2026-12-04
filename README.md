@@ -28,11 +28,9 @@ La reproducción usa los archivos locales del juego. Las descripciones de GTA 6 
 
 GitHub Pages publica el HTML, CSS, JavaScript y los archivos de `assets/`, incluidas las portadas optimizadas en WebP. La web precarga esas portadas antes de mostrar el selector. El servidor del PC entrega los audios, el manifiesto y la fuente de `media/` desde el origen HTTPS indicado en la variable `RADIO_MEDIA_URL`. Ese mismo servidor comunica la pestaña de Radio VI con el móvil emparejado.
 
-1. Ejecuta `python serve.py --media-only --port 4175` en el equipo que tenga la carpeta `media/`.
-2. Conecta el puerto a un túnel HTTPS de Cloudflare. Para las pruebas, ejecuta `cloudflared tunnel --url http://127.0.0.1:4175`. El enlace temporal cambia al reiniciar el túnel.
-3. En GitHub, selecciona **GitHub Actions** en **Settings → Pages**. En **Settings → Secrets and variables → Actions → Variables**, configura `RADIO_MEDIA_URL` con la URL HTTPS del túnel y ejecuta el workflow **Publicar Radio VI**.
+En Windows, abre **Lanzar Radio VI.py** desde la carpeta del proyecto. También puedes ejecutarlo con `python "Lanzar Radio VI.py"`. El lanzador inicia el servidor local y el túnel de Cloudflare. Si cambia la dirección del túnel, usa la sesión de Git para actualizar `RADIO_MEDIA_URL` y publicar la nueva configuración en GitHub Pages. La web muestra **Radio no disponible** si el catálogo o los audios no responden al entrar.
 
-Para trasladar el audio y el emparejamiento al portátil, copia `serve.py`, `controller_relay.py` y `media/` manteniendo la misma estructura. Inicia el servidor y el túnel en el portátil. Si cambia la URL HTTPS, actualiza `RADIO_MEDIA_URL` y vuelve a ejecutar el workflow.
+Para trasladar el audio y el emparejamiento al portátil, copia `Lanzar Radio VI.py`, `serve.py`, `controller_relay.py` y `media/` manteniendo la misma estructura. El portátil necesita Python, Git con acceso al repositorio y Cloudflare Tunnel.
 
 ## Tipografía
 
