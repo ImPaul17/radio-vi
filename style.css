@@ -4,7 +4,7 @@
   --foreground: #fff;
   --glyph-face: #f9f8f4;
   --glyph-ink: #17141b;
-  --accent: #f8cf9e;
+  --accent: #fff;
   --tile: clamp(82px, 6.3vw, 126px);
   --gap: clamp(7px, .85vw, 16px);
 }
@@ -17,7 +17,9 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
   paint-order: stroke fill;
 }
 .station-info h1 { -webkit-text-stroke-width: 2.8px; }
-button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 5px; }
+button:focus-visible, input:focus-visible { outline: none; }
+button:focus-visible { text-shadow: 0 0 5px #fff9; }
+button:not(.card):focus-visible > img { filter: drop-shadow(0 0 2px #fff9); }
 .scene, .scene-photo { position: fixed; inset: 0; pointer-events: none; }
 .scene { isolation: isolate; overflow: hidden; z-index: -1; background: #292025; }
 .scene-photo { background-size: cover; background-position: center; filter: blur(21px) saturate(.76); transform: scale(1.09); opacity: 0; transition: opacity 520ms ease, filter 330ms ease; }
@@ -138,7 +140,7 @@ body[data-radio-unavailable] { overflow: hidden; }
   transition: transform 210ms ease, opacity 210ms ease;
   pointer-events: none;
 }
-.mode:is(:hover, [aria-pressed="true"]) .mode-label { opacity: 1; }
+.mode:is(:hover, :focus-visible, [aria-pressed="true"]) .mode-label { opacity: 1; }
 .mode[aria-pressed="true"] .mode-label { transform: scale(1.2); }
 .mode-thumb {
   position: absolute;
@@ -163,8 +165,15 @@ body[data-radio-unavailable] { overflow: hidden; }
 .card img { display: block; pointer-events: none; }
 .card .placeholder { display: grid; align-content: center; font: 700 clamp(1.2rem,3.5vw,3rem)/1 var(--type); color: var(--foreground); background: linear-gradient(148deg,#5c414d,#251b2a); }
 .card[aria-current="true"] { outline: 4px solid #fff; outline-offset: 0; }
-.card[aria-current="true"]:focus-visible { box-shadow: 0 0 0 6px var(--accent); }
-.card:hover { box-shadow: 0 0 22px #ffdcac45; }
+.card:not([aria-current]):focus-visible::after {
+  content: "";
+  position: absolute;
+  inset: auto 32% 5px;
+  height: 2px;
+  background: #fff;
+  box-shadow: 0 0 2px #000;
+}
+.card:hover { box-shadow: 0 0 16px #fff3; }
 body[data-off] .card { background: transparent; box-shadow: inset 0 0 0 1px #17141b73; }
 body[data-off] .card :is(img, .placeholder) { opacity: .48; }
 body[data-off] .power { opacity: .76; }
@@ -179,6 +188,7 @@ button:disabled, input:disabled { cursor: default; }
 .shoulder { display: grid; place-items: center; min-width: 35px; min-height: 28px; }
 .shoulder img { display: block; width: 31px; height: auto; }
 #dial { appearance: none; width: min(44%, 208px); cursor: pointer; margin: 0; height: 24px; background: transparent; }
+#dial:focus-visible { filter: drop-shadow(0 0 2px #fff9); }
 #dial::-webkit-slider-runnable-track { height: 5px; border-radius: 2px; background: #f7ecdf57; box-shadow: inset 0 0 0 1px #231a273f; }
 #dial::-moz-range-track { height: 5px; border-radius: 2px; background: #f7ecdf57; box-shadow: inset 0 0 0 1px #231a273f; }
 #dial::-webkit-slider-thumb { appearance: none; width: 12px; height: 9px; margin-top: -2px; border: 1px solid var(--glyph-ink); border-radius: 1px; background: var(--glyph-face); }
@@ -323,6 +333,7 @@ body { padding-bottom: 96px; }
 }
 .settings-dialog[open] { animation: volume-appear 160ms ease-out; }
 .settings-dialog::backdrop { background: transparent; backdrop-filter: blur(12px); }
+.settings-dialog[data-stations-editor] { width: min(840px, 100% - 24px); }
 .settings-options {
   --guide-index: 0;
   --guide-size: 31px;
@@ -352,9 +363,9 @@ body { padding-bottom: 96px; }
 }
 .settings-option span { grid-column: 2; opacity: .7; transition: opacity 150ms ease; }
 .settings-option[data-selected] span { opacity: 1; }
-#controller-settings { text-align: start; text-transform: inherit; }
-#controller-settings:hover span, #controller-settings:focus-visible span { opacity: 1; }
-#controller-settings span { grid-column: 2 / 4; }
+button.settings-option { text-align: start; text-transform: inherit; }
+button.settings-option:is(:hover, :focus-visible) span { opacity: 1; }
+button.settings-option span { grid-column: 2 / 4; }
 .settings-option input {
   appearance: none;
   display: grid;
@@ -377,6 +388,7 @@ body { padding-bottom: 96px; }
   transform: translateY(-1px) rotate(-45deg);
 }
 .settings-option:has(input:focus-visible) span { color: var(--accent); }
+.settings-option input:focus-visible { filter: drop-shadow(0 0 2px #fff9); }
 #settings-guide, #settings-select {
   position: absolute;
   width: var(--guide-size);
@@ -404,6 +416,7 @@ body { padding-bottom: 96px; }
 }
 #settings-select:focus-visible { outline: none; }
 #settings-exit { display: flex; margin: 14px 0 0 auto; }
+#settings-exit[hidden] { display: none; }
 .controller-pairing { display: grid; justify-items: center; gap: 12px; text-align: center; }
 .controller-pairing h2 { margin: 0; font-size: clamp(1.4rem, 3vw, 2rem); }
 .controller-pairing p { margin: 0; font-size: 1rem; text-transform: none; }

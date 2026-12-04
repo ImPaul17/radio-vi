@@ -1,27 +1,6 @@
-.mode[hidden], #my-stations-edit[hidden], .station-library [hidden] { display: none; }
+.mode[hidden], .station-library[hidden], .station-library [hidden] { display: none; }
 
-#my-stations-edit {
-  display: inline-flex;
-  margin-block-start: 10px;
-  padding: 5px 9px;
-  border-bottom: 1px solid #fff7;
-  text-transform: uppercase;
-}
-#my-stations-edit:hover, #my-stations-edit:focus-visible { color: var(--accent); }
-
-.station-library {
-  width: min(810px, 100% - 28px);
-  max-height: calc(100dvh - 28px);
-  margin: auto;
-  padding: clamp(16px, 3.5vw, 32px);
-  overflow: auto;
-  color: inherit;
-  background: linear-gradient(145deg, #332638e8, #201723f2 70%);
-  border: 1px solid #ebd5eb50;
-  box-shadow: 0 16px 70px #100a16b0;
-}
-.station-library::backdrop { background: #140d1959; backdrop-filter: blur(13px); }
-.station-library[open] { animation: volume-appear 160ms ease-out; }
+.station-library { text-transform: none; }
 .station-library-heading, .station-library-footer {
   display: flex;
   align-items: center;
@@ -34,8 +13,6 @@
   line-height: 1.1;
   letter-spacing: .03em;
   text-transform: uppercase;
-  -webkit-text-stroke: 2px #100a16;
-  paint-order: stroke fill;
 }
 .station-library-heading .playback-action, .station-library-footer .playback-action {
   flex: none;
@@ -46,8 +23,6 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: clamp(14px, 3vw, 24px);
   margin-block: 20px 14px;
-  padding-block: 16px;
-  border-block: 1px solid #ebd5eb45;
 }
 .station-library-column { display: flex; flex-direction: column; min-width: 0; }
 .station-library-column h3, .station-library-column label {
@@ -57,20 +32,23 @@
   text-transform: uppercase;
   letter-spacing: .03em;
 }
-.station-library-hint, .station-editor-empty, #my-stations-status { margin: 0; color: #ebdbe9; }
+.station-library-hint, .station-editor-empty, #my-stations-status { margin: 0; color: #ddd; }
 .station-editor-empty { padding-block-start: 12px; }
 .station-library input {
   width: 100%;
   min-height: 40px;
-  border: 1px solid #e6bed06f;
+  border: 0;
+  border-bottom: 1px solid #fffa;
   border-radius: 0;
-  padding: 6px 10px;
+  padding: 6px 2px;
   font: inherit;
   font-size: 1rem;
   color: inherit;
-  background: #1109188a;
+  background: transparent;
+  -webkit-text-stroke: inherit;
 }
-.station-library input::placeholder { color: #e6d1dfa9; }
+.station-library input::placeholder { color: #ccc; }
+.station-library input:focus-visible { outline: none; border-bottom-color: #fff; }
 .station-editor-list {
   display: grid;
   align-content: start;
@@ -92,33 +70,28 @@
   min-height: 55px;
   padding: 4px 5px;
   border-block: 2px solid transparent;
-  background: #e9bdfa0b;
 }
-.station-editor-row:hover, .station-editor-row:focus-within { background: #e9bdfa1e; }
 .station-editor-row[draggable="true"] { cursor: grab; }
-.station-editor-row[data-drop="before"] { border-block-start-color: var(--accent); }
-.station-editor-row[data-drop="after"] { border-block-end-color: var(--accent); }
+.station-editor-row[data-drop="before"] { border-block-start-color: #fff; }
+.station-editor-row[data-drop="after"] { border-block-end-color: #fff; }
 .station-editor-row img { display: block; width: 42px; height: 42px; object-fit: cover; }
 .station-editor-row strong, .station-editor-row small { display: block; }
 .station-editor-row strong { font-size: 1.06rem; line-height: 1.1; }
-.station-editor-row small { margin-block-start: 2px; color: #e6cedf; font-size: .79rem; }
+.station-editor-row small { margin-block-start: 2px; color: #ddd; font-size: .79rem; }
 .station-editor-actions { display: flex; gap: 3px; }
 .station-editor-actions button {
   display: grid;
   place-items: center;
   min-width: 29px;
   min-height: 33px;
-  border: 1px solid transparent;
   font: 600 1rem/1 sans-serif;
-  color: #f8e9f4;
-  background: #fff1;
+  color: #ddd;
 }
-.station-editor-actions button:hover:not(:disabled) { border-color: #e4c6de9e; background: #fff2; }
-.station-editor-actions button:focus-visible { outline-offset: 0; }
+.station-editor-actions button:hover:not(:disabled) { color: #fff; }
+.station-library button:focus-visible { outline: none; color: #fff; scale: 1.1; }
 .station-editor-actions button:disabled, .station-library .playback-action:disabled { opacity: .42; }
 
 @media (max-width: 620px) {
   .station-library-columns { grid-template-columns: minmax(0, 1fr); }
   .station-editor-list { max-height: min(24dvh, 180px); }
 }
-@media (prefers-reduced-motion: reduce) { .station-library[open] { animation: none; } }

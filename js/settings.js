@@ -10,7 +10,7 @@ function readPreferences() {
   }
 }
 
-export function createSettingsControl({ onOpen, onClose, onMove, onSelect, onShuffleChange, onEffectsChange, onController, onBack }) {
+export function createSettingsControl({ onOpen, onClose, onMove, onSelect, onShuffleChange, onEffectsChange, onController, onEditStations, onBack }) {
   const toggle = document.getElementById("settings-toggle");
   const dialog = document.getElementById("settings-dialog");
   const options = document.getElementById("settings-options");
@@ -22,8 +22,12 @@ export function createSettingsControl({ onOpen, onClose, onMove, onSelect, onShu
     { key: "shuffle", input: document.getElementById("shuffle-enabled"), onChange: onShuffleChange },
     { key: "effects", input: document.getElementById("effects-enabled"), onChange: onEffectsChange },
   ];
-  const controller = document.getElementById("controller-settings");
-  const choices = [...toggles.map(({ input }) => input), controller];
+  const stations = document.getElementById("my-stations-edit");
+  const links = new Map([
+    [document.getElementById("controller-settings"), { label: "Abrir mando móvil", open: onController }],
+    [stations, { label: "Editar mis emisoras", open: onEditStations }],
+  ]);
+  const choices = [...toggles.map(({ input }) => input), ...links.keys()];
   const preferences = readPreferences();
   let selected = 0;
   options.style.setProperty("--guide-last", choices.length - 1);
@@ -37,8 +41,9 @@ export function createSettingsControl({ onOpen, onClose, onMove, onSelect, onShu
       stops[position].setAttribute("aria-pressed", String(active));
     }
     const input = choices[index];
-    if (input === controller) {
-      selectButton.setAttribute("aria-label", "Abrir mando móvil");
+    const link = links.get(input);
+    if (link) {
+      selectButton.setAttribute("aria-label", link.label);
       return;
     }
     const label = document.getElementById(input.getAttribute("aria-labelledby")).textContent.trim().toLowerCase();
@@ -86,8 +91,14 @@ export function createSettingsControl({ onOpen, onClose, onMove, onSelect, onShu
       onSelect();
     });
   }
-  controller.addEventListener("focus", () => select(choices.indexOf(controller)));
-  controller.addEventListener("click", onController);
+  for (const [button, { open }] of links) {
+    const index = choices.indexOf(button);
+    button.addEventListener("focus", () => select(index));
+    button.addEventListener("click", () => {
+      select(index);
+      open();
+    });
+  }
 
   toggle.addEventListener("click", () => {
     if (dialog.open) return;
@@ -100,6 +111,14 @@ export function createSettingsControl({ onOpen, onClose, onMove, onSelect, onShu
   selectButton.addEventListener("click", confirm);
   function back() {
     if (!onBack()) dialog.close();
+  }
+
+  function showStationEditor(open) {
+    dialog.toggleAttribute("data-stations-editor", open);
+    dialog.setAttribute("aria-label", open ? "Mis emisoras" : "Ajustes");
+    stations.setAttribute("aria-expanded", String(open));
+    options.hidden = exit.hidden = open;
+    if (!open) selectButton.focus({ preventScroll: true });
   }
 
   exit.addEventListener("click", back);
@@ -118,5 +137,6 @@ export function createSettingsControl({ onOpen, onClose, onMove, onSelect, onShu
     back,
     confirm,
     moveSelection,
+    showStationEditor,
   };
 }

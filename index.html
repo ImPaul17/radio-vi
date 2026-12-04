@@ -65,7 +65,6 @@
         <p class="track" id="station-track">Apagada</p>
         <p class="artist" id="station-artist"></p>
       </div>
-      <button class="playback-action" id="my-stations-edit" type="button" aria-haspopup="dialog" aria-controls="my-stations-dialog" hidden>Editar emisoras</button>
     </section>
 
     <button class="power" id="power" type="button" aria-keyshortcuts="Space"><img class="controller-symbol cross" src="assets/controller-cross.png" alt="" width="27" height="27" draggable="false"><span id="power-label">Encender</span></button>
@@ -107,30 +106,6 @@
       </div>
     </div>
   </section>
-  <dialog class="station-library" id="my-stations-dialog" aria-labelledby="my-stations-title">
-    <header class="station-library-heading">
-      <h2 id="my-stations-title">Mis emisoras</h2>
-      <button class="playback-action" id="my-stations-exit" type="button"><img class="controller-symbol" src="assets/controller-circle.png" alt="" width="27" height="27" draggable="false"> Salir</button>
-    </header>
-    <div class="station-library-columns">
-      <section class="station-library-column" aria-labelledby="my-stations-order-label">
-        <h3 id="my-stations-order-label">Mi selección</h3>
-        <p class="station-library-hint" id="my-stations-order-help">Arrastra o usa las flechas para cambiar el orden.</p>
-        <ol class="station-editor-list" id="my-stations-order" aria-describedby="my-stations-order-help"></ol>
-        <p class="station-editor-empty" id="my-stations-order-empty">Tu selección está vacía.</p>
-      </section>
-      <section class="station-library-column" aria-labelledby="my-stations-find-label">
-        <label id="my-stations-find-label" for="my-stations-find">Buscar emisoras</label>
-        <input type="search" id="my-stations-find" placeholder="Nombre o sección" autocomplete="off" autofocus>
-        <ul class="station-editor-list" id="my-stations-results" aria-labelledby="my-stations-find-label"></ul>
-        <p class="station-editor-empty" id="my-stations-results-empty" hidden>Sin emisoras disponibles.</p>
-      </section>
-    </div>
-    <footer class="station-library-footer">
-      <p id="my-stations-status" role="status" aria-live="polite"></p>
-      <button class="playback-action" id="my-stations-save" type="button"><img class="controller-symbol cross" src="assets/controller-cross.png" alt="" width="27" height="27" draggable="false"> Guardar</button>
-    </footer>
-  </dialog>
   <dialog class="settings-dialog" id="settings-dialog" aria-label="Ajustes">
     <div class="settings-options" id="settings-options">
       <div class="settings-option">
@@ -142,10 +117,12 @@
         <input type="checkbox" id="effects-enabled" aria-labelledby="effects-label" data-setting checked>
       </div>
       <button class="settings-option" type="button" id="controller-settings"><span>Mando móvil</span></button>
+      <button class="settings-option" type="button" id="my-stations-edit" aria-expanded="false" aria-controls="my-stations-dialog"><span>Mis emisoras</span></button>
       <div class="settings-stops" role="group" aria-label="Selector de opciones">
         <button class="settings-stop" type="button" aria-label="Seleccionar reproducción aleatoria"></button>
         <button class="settings-stop" type="button" aria-label="Seleccionar efectos de sonido"></button>
         <button class="settings-stop" type="button" aria-label="Seleccionar mando móvil"></button>
+        <button class="settings-stop" type="button" aria-label="Seleccionar mis emisoras"></button>
       </div>
       <img id="settings-guide" src="assets/right-stick.png" alt="" width="31" height="31" draggable="false">
       <button class="playback-action" type="button" id="settings-select" aria-label="Cambiar reproducción aleatoria" autofocus><img class="controller-symbol cross" src="assets/controller-cross.png" alt="" width="27" height="27" draggable="false"></button>
@@ -157,6 +134,30 @@
       <a id="controller-link" target="_blank" rel="noopener noreferrer" hidden>Abrir enlace del mando</a>
       <button class="playback-action" type="button" id="controller-retry" hidden>Generar otro código</button>
       <button class="playback-action" type="button" id="controller-disconnect" hidden>Desconectar mando</button>
+    </section>
+    <section class="station-library" id="my-stations-dialog" aria-labelledby="my-stations-title" hidden>
+      <header class="station-library-heading">
+        <h2 id="my-stations-title">Mis emisoras</h2>
+        <button class="playback-action" id="my-stations-exit" type="button"><img class="controller-symbol" src="assets/controller-circle.png" alt="" width="27" height="27" draggable="false"> Atrás</button>
+      </header>
+      <div class="station-library-columns">
+        <section class="station-library-column" aria-labelledby="my-stations-order-label">
+          <h3 id="my-stations-order-label">Mi selección</h3>
+          <p class="station-library-hint" id="my-stations-order-help">Arrastra o usa las flechas para cambiar el orden.</p>
+          <ol class="station-editor-list" id="my-stations-order" aria-describedby="my-stations-order-help"></ol>
+          <p class="station-editor-empty" id="my-stations-order-empty">Tu selección está vacía.</p>
+        </section>
+        <section class="station-library-column" aria-labelledby="my-stations-find-label">
+          <label id="my-stations-find-label" for="my-stations-find">Buscar emisoras</label>
+          <input type="search" id="my-stations-find" placeholder="Nombre o sección" autocomplete="off">
+          <ul class="station-editor-list" id="my-stations-results" aria-labelledby="my-stations-find-label"></ul>
+          <p class="station-editor-empty" id="my-stations-results-empty" hidden>Sin emisoras disponibles.</p>
+        </section>
+      </div>
+      <footer class="station-library-footer">
+        <p id="my-stations-status" role="status" aria-live="polite"></p>
+        <button class="playback-action" id="my-stations-save" type="button"><img class="controller-symbol cross" src="assets/controller-cross.png" alt="" width="27" height="27" draggable="false"> Guardar</button>
+      </footer>
     </section>
     <button class="playback-action" type="button" id="settings-exit"><img class="controller-symbol" src="assets/controller-circle.png" alt="" width="27" height="27" draggable="false"> SALIR</button>
   </dialog>

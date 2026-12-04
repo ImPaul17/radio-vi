@@ -10,7 +10,7 @@
 * { box-sizing: border-box; }
 html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; }
 button { color: inherit; font: inherit; cursor: pointer; }
-button:focus-visible, .stick:focus-visible { outline: 2px solid #f8cf9e; outline-offset: 4px; }
+button:focus-visible, .stick:focus-visible { outline: none; filter: drop-shadow(0 0 3px #fff9); }
 [hidden] { display: none !important; }
 
 .controller-surface {
@@ -81,7 +81,7 @@ button:focus-visible, .stick:focus-visible { outline: 2px solid #f8cf9e; outline
   box-shadow: 0 5px 10px #160f1a47;
   transition: background 120ms ease, border-color 120ms ease;
 }
-.pad-button[data-held] { background: #725453bd; border-color: #f8cf9eb8; }
+.pad-button[data-held] { background: #51454fbd; border-color: #fffb; }
 
 .pad-glyph {
   --glyph-size: 32px;

@@ -6,8 +6,7 @@
   padding: clamp(16px, 5vw, 48px);
   overflow: auto;
   color: #fff;
-  backdrop-filter: blur(7px);
-  background: #17101a45;
+  backdrop-filter: blur(12px);
 }
 
 .radio-login[hidden], .radio-account[hidden] { display: none; }
@@ -18,10 +17,12 @@ body:has(.radio-login:not([hidden])) :is(.selector, .playback-dock) { visibility
   justify-items: stretch;
   gap: 12px;
   width: min(100%, 340px);
-  padding: 23px 24px 16px;
-  border: 1px solid #fff3;
-  background: #211724b8;
-  box-shadow: 0 16px 38px #0005;
+  padding: 16px;
+}
+
+.radio-login, .radio-account {
+  -webkit-text-stroke: 2px #000;
+  paint-order: stroke fill;
 }
 
 .radio-login-form h1 {
@@ -36,14 +37,18 @@ body:has(.radio-login:not([hidden])) :is(.selector, .playback-dock) { visibility
 .radio-login-field input {
   width: 100%;
   min-width: 0;
-  padding: 9px 10px;
-  border: 1px solid #fff8;
+  padding: 7px 2px;
+  border: 0;
+  border-bottom: 1px solid #fffa;
   border-radius: 0;
   font: inherit;
   font-size: max(16px, 1em);
-  color: #fff;
-  background: #100e1599;
+  color: inherit;
+  background: transparent;
+  -webkit-text-stroke: inherit;
 }
+
+.radio-login-field input:focus-visible { outline: none; border-bottom-color: #fff; }
 
 .radio-login-submit, .radio-logout {
   display: flex;
@@ -51,14 +56,16 @@ body:has(.radio-login:not([hidden])) :is(.selector, .playback-dock) { visibility
   justify-content: center;
   gap: 7px;
   min-height: 36px;
-  color: #fff;
+  color: #ddd;
   cursor: pointer;
 }
 
-.radio-login-submit { margin-top: 6px; border: 1px solid #fff8; background: #ffffff19; }
-.radio-login-submit:hover { background: #ffffff2c; }
+.radio-login-submit { margin-top: 6px; text-transform: uppercase; }
+.radio-login-submit:enabled:active .controller-symbol { transform: var(--button-pressed); }
+:is(.radio-login-submit, .radio-logout):is(:hover, :focus-visible) { color: #fff; }
+:is(.radio-login-submit, .radio-logout):focus-visible { outline: none; scale: 1.06; }
 .radio-login-submit:disabled, .radio-logout:disabled { opacity: .6; cursor: default; }
-.radio-login-error { min-height: 1.25em; margin: 0; color: #ffd1de; text-align: center; }
+.radio-login-error { min-height: 1.25em; margin: 0; text-align: center; }
 
 .radio-account {
   position: fixed;
@@ -73,7 +80,7 @@ body:has(.radio-login:not([hidden])) :is(.selector, .playback-dock) { visibility
 
 .radio-account #account-name { opacity: .72; }
 .radio-logout { min-height: 28px; text-transform: uppercase; }
-.radio-account-status { margin: 0; color: #ffd1de; }
+.radio-account-status { margin: 0; }
 .radio-account-status:empty { display: none; }
 
 @media (max-width: 720px) {

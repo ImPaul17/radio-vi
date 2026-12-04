@@ -39,9 +39,8 @@ function stationRow(station, actions) {
   return row;
 }
 
-export function createMyStationsEditor({ stations, getSelected, onOpen, onSave }) {
-  const launcher = document.getElementById("my-stations-edit");
-  const dialog = document.getElementById("my-stations-dialog");
+export function createMyStationsEditor({ stations, getSelected, onViewChange, onSave }) {
+  const panel = document.getElementById("my-stations-dialog");
   const orderList = document.getElementById("my-stations-order");
   const orderEmpty = document.getElementById("my-stations-order-empty");
   const resultsList = document.getElementById("my-stations-results");
@@ -96,18 +95,25 @@ export function createMyStationsEditor({ stations, getSelected, onOpen, onSave }
   }
 
   function open() {
-    if (dialog.open) return;
-    onOpen?.();
+    if (!panel.hidden) return;
     saved = [...new Set(getSelected().filter((id) => catalog.has(id)))];
     draft = [...saved];
     search.value = "";
     status.textContent = "";
     render();
-    dialog.showModal();
+    panel.hidden = false;
+    onViewChange(true);
+    search.focus({ preventScroll: true });
+  }
+
+  function hide() {
+    panel.hidden = true;
+    clearDrag();
+    onViewChange(false);
   }
 
   function close() {
-    if (!saving && dialog.open) dialog.close();
+    if (!saving && !panel.hidden) hide();
   }
 
   function selectAction(list, index, action, fallback) {
@@ -163,7 +169,7 @@ export function createMyStationsEditor({ stations, getSelected, onOpen, onSave }
     render();
     try {
       await onSave(draft);
-      dialog.close();
+      hide();
     } catch {
       status.textContent = "No se guardaron los cambios. Inténtalo otra vez.";
     } finally {
@@ -171,17 +177,16 @@ export function createMyStationsEditor({ stations, getSelected, onOpen, onSave }
       exitButton.disabled = false;
       search.disabled = false;
       render();
-      if (dialog.open) saveButton.focus();
+      if (!panel.hidden) saveButton.focus();
     }
   }
 
   function moveFocus(direction) {
-    const controls = [...dialog.querySelectorAll("button:enabled, input:enabled")];
+    const controls = [...panel.querySelectorAll("button:enabled, input:enabled")];
     const current = controls.indexOf(document.activeElement);
     controls[Math.max(0, Math.min(controls.length - 1, current + direction))]?.focus();
   }
 
-  launcher.addEventListener("click", open);
   exitButton.addEventListener("click", close);
   saveButton.addEventListener("click", save);
   search.addEventListener("input", renderResults);
@@ -216,15 +221,9 @@ export function createMyStationsEditor({ stations, getSelected, onOpen, onSave }
     renderOrder();
   });
   orderList.addEventListener("dragend", clearDrag);
-  dialog.addEventListener("close", () => {
-    clearDrag();
-    launcher.focus({ preventScroll: true });
-  });
-  dialog.addEventListener("cancel", (event) => { if (saving) event.preventDefault(); });
-
   return {
     open, close, moveFocus,
-    isOpen: () => dialog.open,
+    isOpen: () => !panel.hidden,
     activateFocus: () => document.activeElement?.click(),
   };
 }
