@@ -64,4 +64,9 @@ export const extraRadioShelf = [{
   name: "Hybrid.2000",
   monogram: "H2",
   cover: "assets/covers/30-hybrid-2000.webp",
+}, {
+  id: "fu-soundz",
+  name: "FU Soundz",
+  monogram: "FU",
+  cover: "assets/covers/31-fu-soundz.webp",
 }];
