@@ -36,7 +36,9 @@ MAX_ACCOUNT_BODY = 8192
 SESSION_COOKIE = "radio_vi_session"
 HEALTH_ROUTE = "/api/health"
 PLAYBACK_ORIGIN = "https://impaul17.github.io"
-ACCOUNT_ROUTES = frozenset(("/api/login", "/api/logout", "/api/pin", "/api/pin/format", "/api/pin/migrate", "/api/stations"))
+ACCOUNT_ROUTES = frozenset((
+    "/api/login", "/api/logout", "/api/pin", "/api/pin/format", "/api/pin/migrate", "/api/pin/verify", "/api/stations",
+))
 HOST_RELAY_ROUTES = frozenset(("/controller/session", "/controller/poll", "/controller/close"))
 CORS_HEADERS = ("Authorization", "Content-Type", "Range", "If-Range")
 
@@ -293,14 +295,30 @@ class RadioHandler(SimpleHTTPRequestHandler):
         self.check_attempt(self.pin_attempts, account)
         self.finish_login(self.accounts.migrate_pin(account, current_pin, new_pin))
 
-    def change_pin(self, payload):
+    def current_pin_request(self, payload):
         profile = self.require_profile()
-        current_pin, new_pin = payload.get("currentPin"), payload.get("newPin")
+        current_pin = payload.get("currentPin")
         if not (valid_pin(current_pin) or valid_legacy_pin(current_pin)):
             raise RelayError(HTTPStatus.BAD_REQUEST, "Introduce el PIN actual.")
+        _, account = username_key(profile["username"])
+        return current_pin, account
+
+    def verify_pin(self, payload):
+        current_pin, account = self.current_pin_request(payload)
+        self.check_attempt(self.pin_attempts, account)
+        try:
+            verified = self.accounts.verify_pin(self.session_token(), current_pin)
+        except CurrentPinMismatch as error:
+            raise RelayError(HTTPStatus.FORBIDDEN, str(error)) from error
+        if not verified:
+            raise RelayError(HTTPStatus.UNAUTHORIZED, "Inicia sesión para entrar en Radio VI.")
+        self.send_json(HTTPStatus.OK, {"verified": True})
+
+    def change_pin(self, payload):
+        current_pin, account = self.current_pin_request(payload)
+        new_pin = payload.get("newPin")
         if not valid_pin(new_pin):
             raise RelayError(HTTPStatus.BAD_REQUEST, "El nuevo PIN debe tener 4 cifras.")
-        _, account = username_key(profile["username"])
         self.check_attempt(self.pin_attempts, account)
         try:
             result = self.accounts.change_pin(self.session_token(), current_pin, new_pin)
@@ -320,6 +338,8 @@ class RadioHandler(SimpleHTTPRequestHandler):
             self.send_json(HTTPStatus.OK, {}, cookie=cookie)
         elif self.path == "/api/pin":
             self.change_pin(payload)
+        elif self.path == "/api/pin/verify":
+            self.verify_pin(payload)
         elif self.path == "/api/pin/format":
             account = self.account_key(payload)
             self.check_attempt(self.pin_format_attempts, account)

@@ -169,7 +169,7 @@ class AccountStore:
             WHERE account_pin_lengths.salt != excluded.salt OR account_pin_lengths.length != excluded.length
         """, (length, key, salt))
 
-    def change_pin(self, token, current_pin, new_pin):
+    def _verified_session_pin(self, token, current_pin):
         digest = token_digest(token)
         if digest is None:
             return None
@@ -186,6 +186,16 @@ class AccountStore:
             raise CurrentPinMismatch("El PIN actual no es correcto.")
         if not compare_digest(pin_hash(current_pin, salt), expected):
             raise CurrentPinMismatch("El PIN actual no es correcto.")
+        return digest, key, salt, expected
+
+    def verify_pin(self, token, current_pin):
+        return self._verified_session_pin(token, current_pin) is not None
+
+    def change_pin(self, token, current_pin, new_pin):
+        verified = self._verified_session_pin(token, current_pin)
+        if verified is None:
+            return None
+        digest, key, salt, expected = verified
         return self._replace_pin(key, salt, expected, new_pin, session_digest=digest)
 
     def migrate_pin(self, key, legacy_pin, new_pin):

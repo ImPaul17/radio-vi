@@ -77,6 +77,14 @@ body:has(.radio-login:not([hidden])) :is(.selector, .playback-dock) { visibility
   text-align: center;
 }
 
+[data-pin-keypad] {
+  display: grid;
+  gap: 12px;
+  text-align: center;
+}
+
+[data-pin-keypad] [hidden] { display: none; }
+
 .radio-pin-field {
   display: grid;
   justify-items: center;
@@ -160,7 +168,7 @@ body:has(.radio-login:not([hidden])) :is(.selector, .playback-dock) { visibility
   border-color: white;
   background: #e8e4eb45;
 }
-#login-form[data-gamepad-input] .radio-pin-key:enabled:focus {
+[data-pin-keypad][data-gamepad-input] .radio-pin-key:enabled:focus {
   border-color: white;
   background: #e8e4eb45;
   outline: none;
@@ -173,6 +181,7 @@ body:has(.radio-login:not([hidden])) :is(.selector, .playback-dock) { visibility
   .radio-login-form { padding-block: 4px; gap: 6px; }
   .radio-login-form h1 { margin-bottom: 0; }
   .radio-login-step { gap: 6px; }
+  [data-pin-keypad] { gap: 6px; }
   .radio-login-action { margin-top: 0; }
 }
 

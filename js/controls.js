@@ -162,6 +162,7 @@ export function wireControls({
     const pageActive = !document.hidden && isActive();
     const physicalActive = !skipGamepadActions && document.hasFocus();
     const context = getContext();
+    const gridActive = typeof gridNavigation === "function" ? gridNavigation(context) : gridNavigation;
     skipGamepadActions = false;
 
     function recordPress(button, action, previous, pressed, canRunActions) {
@@ -209,10 +210,10 @@ export function wireControls({
       const useHorizontalVolume = context === "volume-adjust" && Math.abs(leftX) > Math.abs(leftY);
       const useHorizontalStick = context === "radio" || useHorizontalVolume;
       const horizontalGrid = Math.abs(leftX) >= Math.abs(leftY);
-      const stickPositions = gridNavigation ? [horizontalGrid ? leftX : 0, horizontalGrid ? 0 : leftY]
+      const stickPositions = gridActive ? [horizontalGrid ? leftX : 0, horizontalGrid ? 0 : leftY]
         : [useHorizontalStick ? leftX : -leftY, gamepad.axes?.[3] ?? 0];
-      for (const [stick, sign, action] of gridNavigation ? gridStickBindings : stickBindings) {
-        if ((gridNavigation || stick === 0) && leftStickContext !== context) continue;
+      for (const [stick, sign, action] of gridActive ? gridStickBindings : stickBindings) {
+        if ((gridActive || stick === 0) && leftStickContext !== context) continue;
         const magnitude = sign * stickPositions[stick];
         const held = previous?.has(action);
         if (magnitude > (held ? 0.35 : 0.65)) {

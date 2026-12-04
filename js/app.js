@@ -7,7 +7,7 @@ import { createVolumeControl } from "./volume.js";
 import { createSettingsControl } from "./settings.js";
 import { createControllerPairing } from "./controller-pairing.js";
 import { radioFontReady } from "./radio-font.js";
-import { session, changePin, logout, saveStations } from "./auth.js";
+import { session, changePin, getPinLength, logout, saveStations, verifyPin } from "./auth.js";
 import { createAccountPanel } from "./account.js";
 import { createMyStationsEditor } from "./my-stations.js";
 
@@ -143,6 +143,8 @@ const settingsControl = createSettingsControl({
 
 const accountPanel = createAccountPanel({
   getUsername: () => session.username,
+  getPinLength,
+  onVerifyPin: verifyPin,
   onChangePin: changePin,
   onLogout: logout,
   onMove: () => player.playTune(),
@@ -509,8 +511,9 @@ wireControls({
   isActive: () => !radioControls[0].inert,
   getRemoteGamepad: controllerPairing.nextGamepad,
   subscribeRemoteGamepad: controllerPairing.subscribeGamepad,
+  gridNavigation: (context) => context.startsWith("account-pin-"),
   getContext() {
-    if (accountPanel.isOpen()) return "account";
+    if (accountPanel.isOpen()) return accountPanel.getKeypadContext() ?? "account";
     if (myStationsEditor.isOpen()) return "my-stations";
     if (settingsControl.isOpen() && controllerPairing.isOpen()) return "controller-pairing";
     if (settingsControl.isOpen()) return "settings";
@@ -518,6 +521,10 @@ wireControls({
     return playbackBar.isOpen() ? "playlist" : "radio";
   },
   onAction(action, source) {
+    if (source !== "keyboard" && accountPanel.getKeypadContext()) {
+      accountPanel.handleKeypadAction(action);
+      return true;
+    }
     const navigation = navigationActions[action];
     const rightStickVertical = action === "modeUp" ? -1 : action === "modeDown" ? 1 : 0;
     const menuDirection = navigation?.playlist ?? rightStickVertical;

@@ -32,33 +32,35 @@
         <button class="radio-login-action" id="login-continue" type="submit"><img class="controller-symbol" src="assets/controller-cross.png" alt="" width="25" height="25" draggable="false"> Continuar</button>
       </div>
       <fieldset class="radio-login-step radio-pin-step" id="login-pin-step" hidden disabled>
-        <label class="radio-pin-field">
-          <span id="login-pin-title">Introduce tu PIN</span>
-          <span class="radio-pin-entry">
-            <input name="pin" type="password" inputmode="none" autocomplete="current-password" maxlength="12" aria-describedby="login-pin-hint" spellcheck="false">
-            <span class="radio-pin-slots" id="login-pin-slots" aria-hidden="true"></span>
-          </span>
-        </label>
-        <p class="radio-pin-hint" id="login-pin-hint"></p>
-        <div class="radio-pin-keys" role="group" aria-label="Teclado numérico">
-          <button type="button" class="radio-pin-key" data-digit="1">1</button>
-          <button type="button" class="radio-pin-key" data-digit="2">2</button>
-          <button type="button" class="radio-pin-key" data-digit="3">3</button>
-          <button type="button" class="radio-pin-key" data-digit="4">4</button>
-          <button type="button" class="radio-pin-key" data-digit="5">5</button>
-          <button type="button" class="radio-pin-key" data-digit="6">6</button>
-          <button type="button" class="radio-pin-key" data-digit="7">7</button>
-          <button type="button" class="radio-pin-key" data-digit="8">8</button>
-          <button type="button" class="radio-pin-key" data-digit="9">9</button>
-          <button type="button" class="radio-pin-key" id="login-pin-delete" aria-label="Borrar último número"><span aria-hidden="true">⌫</span></button>
-          <button type="button" class="radio-pin-key" data-digit="0">0</button>
-          <button type="submit" class="radio-pin-key" id="login-submit" aria-label="Confirmar PIN" disabled><img class="controller-symbol" src="assets/controller-cross.png" alt="" width="25" height="25" draggable="false"></button>
-        </div>
+        <div id="login-pin-keypad" data-pin-keypad></div>
         <button class="radio-login-action" id="login-pin-back" type="button"><img class="controller-symbol" src="assets/controller-circle.png" alt="" width="25" height="25" draggable="false"> Atrás</button>
       </fieldset>
       <p class="radio-login-error" id="login-error" role="alert"></p>
     </form>
   </section>
+  <template id="radio-pin-keypad-template">
+    <label class="radio-pin-field">
+      <span class="radio-pin-title"></span>
+      <span class="radio-pin-entry">
+        <input name="pin" type="password" inputmode="none" autocomplete="new-password" spellcheck="false">
+        <span class="radio-pin-slots" aria-hidden="true"></span>
+      </span>
+    </label>
+    <p class="radio-pin-hint" hidden></p>
+    <div class="radio-pin-keys" role="group" aria-label="Teclado numérico">
+      <button type="button" class="radio-pin-key" data-digit="1">1</button>
+      <button type="button" class="radio-pin-key" data-digit="2">2</button>
+      <button type="button" class="radio-pin-key" data-digit="3">3</button>
+      <button type="button" class="radio-pin-key" data-digit="4">4</button>
+      <button type="button" class="radio-pin-key" data-digit="5">5</button>
+      <button type="button" class="radio-pin-key" data-digit="6">6</button>
+      <button type="button" class="radio-pin-key" data-digit="7">7</button>
+      <button type="button" class="radio-pin-key" data-digit="8">8</button>
+      <button type="button" class="radio-pin-key" data-digit="9">9</button>
+      <button type="button" class="radio-pin-key" data-delete-pin aria-label="Borrar último número"><span aria-hidden="true">⌫</span></button>
+      <button type="button" class="radio-pin-key" data-digit="0">0</button>
+    </div>
+  </template>
   <section class="radio-unavailable" id="radio-unavailable" role="alert" hidden>
     <div class="radio-unavailable-copy">
       <h1>Radio no disponible</h1>
@@ -206,19 +208,7 @@
         <img id="account-guide" src="assets/right-stick.png" alt="" width="31" height="31" draggable="false">
         <button class="playback-action" id="account-select" type="button" aria-label="Confirmar Cambiar PIN"><img class="controller-symbol cross" src="assets/controller-cross.png" alt="" width="27" height="27" draggable="false"></button>
       </div>
-      <form id="account-pin-form" method="post" hidden>
-        <label>PIN actual
-          <input name="currentPin" type="password" inputmode="numeric" autocomplete="current-password" pattern="[0-9]{4}|[0-9]{6,12}" maxlength="12" required>
-        </label>
-        <label>PIN nuevo
-          <input name="newPin" type="password" inputmode="numeric" autocomplete="new-password" pattern="[0-9]{4}" maxlength="4" aria-describedby="account-pin-rule" required>
-        </label>
-        <label>Repetir PIN nuevo
-          <input name="confirmPin" type="password" inputmode="numeric" autocomplete="new-password" pattern="[0-9]{4}" maxlength="4" required>
-        </label>
-        <p id="account-pin-rule">Usa cuatro cifras para el PIN nuevo.</p>
-        <button class="playback-action" id="account-pin-save" type="submit"><img class="controller-symbol cross" src="assets/controller-cross.png" alt="" width="27" height="27" draggable="false"> Cambiar PIN</button>
-      </form>
+      <div id="account-pin-form" data-pin-keypad hidden></div>
       <p id="account-status" role="status" aria-live="polite"></p>
     </section>
     <button class="playback-action" type="button" id="settings-exit"><img class="controller-symbol" src="assets/controller-circle.png" alt="" width="27" height="27" draggable="false"> SALIR</button>

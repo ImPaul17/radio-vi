@@ -1,30 +1,21 @@
 import { mediaUrl, usesRemoteMedia } from "./media-url.js";
 import { accessToken, clearAccess, serviceFetch, updateAccess } from "./media-access.js";
 import { wireLoginGamepad } from "./login-gamepad.js";
+import { createPinKeypad } from "./pin-keypad.js";
 
 export let session;
 
 const login = document.getElementById("login-panel");
 const form = document.getElementById("login-form");
 const errorText = document.getElementById("login-error");
-const submit = document.getElementById("login-submit");
 const userStep = document.getElementById("login-user-step");
 const pinStep = document.getElementById("login-pin-step");
 const continueButton = document.getElementById("login-continue");
-const pinTitle = document.getElementById("login-pin-title");
-const pinHint = document.getElementById("login-pin-hint");
-const pinSlots = document.getElementById("login-pin-slots");
-const deleteButton = document.getElementById("login-pin-delete");
 const backButton = document.getElementById("login-pin-back");
 const usernameInput = form.elements.username;
-const pinInput = form.elements.pin;
-const newPinPattern = /^[0-9]{4}$/;
-const previousPinPattern = /^[0-9]{6,12}$/;
-const slots = Array.from({ length: 12 }, () => {
-  const slot = document.createElement("span");
-  slot.className = "radio-pin-slot";
-  pinSlots.append(slot);
-  return slot;
+const keypad = createPinKeypad(pinStep.querySelector("[data-pin-keypad]"), {
+  onComplete: completePin,
+  onEdit: () => { errorText.textContent = ""; },
 });
 const pinSteps = {
   verify: {
@@ -75,10 +66,29 @@ async function request(path, data) {
   return result;
 }
 
+export async function getPinLength(username) {
+  try {
+    const { length } = await request("pin/format", { username });
+    if (Number.isInteger(length) && length >= 6 && length <= 12) return length;
+  } catch {
+    // Keep the keypad available if the account's format cannot be retrieved.
+  }
+  return 4;
+}
+
 export async function saveStations(stations) {
   try {
     session = await request("stations", { stations });
     return session.stations;
+  } catch (error) {
+    if (error.status === 401) location.reload();
+    throw error;
+  }
+}
+
+export async function verifyPin(currentPin) {
+  try {
+    await request("pin/verify", { currentPin });
   } catch (error) {
     if (error.status === 401) location.reload();
     throw error;
@@ -156,7 +166,7 @@ function showLogin() {
   login.hidden = false;
   void import("./radio-font.js");
   showLoginStep("username");
-  stopLoginGamepad = wireLoginGamepad(form);
+  stopLoginGamepad = wireLoginGamepad(form, keypad);
 }
 
 async function enter(accountSession) {
@@ -164,6 +174,7 @@ async function enter(accountSession) {
   login.hidden = true;
   stopLoginGamepad?.();
   clearPinMigration();
+  keypad.clear();
   form.reset();
   document.body.setAttribute("data-loading-covers", "");
   await import("./app.js");
@@ -179,23 +190,6 @@ async function confirmSession() {
   }
 }
 
-function validPin() {
-  return newPinPattern.test(pinInput.value) ||
-    (step === "verify" && previousPinPattern.test(pinInput.value));
-}
-
-function renderPin() {
-  const entered = pinInput.value.length;
-  const shown = step !== "verify" ? 4 : Math.max(verificationLength, entered, entered > 4 ? 6 : 4);
-  slots.forEach((slot, index) => {
-    slot.hidden = index >= shown;
-    slot.classList.toggle("is-filled", index < entered);
-    slot.classList.toggle("is-next", index === entered);
-  });
-  deleteButton.disabled = entered === 0;
-  submit.disabled = !validPin();
-}
-
 function showLoginStep(nextStep, error = "") {
   step = nextStep;
   form.dataset.loginStep = step;
@@ -205,23 +199,21 @@ function showLoginStep(nextStep, error = "") {
   usernameInput.readOnly = enteringPin;
   pinStep.hidden = !enteringPin;
   pinStep.disabled = !enteringPin || submitting;
-  pinInput.value = "";
   errorText.textContent = error;
   if (!enteringPin) {
+    keypad.clear();
     verificationLength = 4;
     usernameInput.focus();
     return;
   }
   const verifying = step === "verify";
-  const { title, hint } = pinSteps[step];
-  pinTitle.textContent = title;
-  pinHint.hidden = !hint;
-  pinHint.textContent = hint;
-  submit.setAttribute("aria-label", verifying ? "Entrar" : "Confirmar PIN");
-  pinInput.maxLength = verifying ? slots.length : 4;
-  pinInput.autocomplete = verifying ? "current-password" : "new-password";
-  renderPin();
-  if (!submitting) pinInput.focus();
+  keypad.show({
+    ...pinSteps[step],
+    length: verifying ? verificationLength : 4,
+    allowLegacy: verifying,
+    autocomplete: verifying ? "current-password" : "new-password",
+  });
+  if (!submitting) keypad.focus();
 }
 
 function clearPinMigration() {
@@ -240,68 +232,32 @@ function backLoginStep() {
   showLoginStep(step === "new" ? "verify" : "username");
 }
 
-function editPin(key) {
-  const value = pinInput.value;
-  pinInput.value = key === "Backspace" ? value.slice(0, -1) : (value + key).slice(0, pinInput.maxLength);
-  pinInput.setSelectionRange(pinInput.value.length, pinInput.value.length);
-  errorText.textContent = "";
-  renderPin();
-}
-
-pinInput.addEventListener("input", () => {
-  pinInput.value = pinInput.value.replace(/[^0-9]/g, "").slice(0, pinInput.maxLength);
-  errorText.textContent = "";
-  renderPin();
-});
-pinInput.addEventListener("click", () => {
-  pinInput.setSelectionRange(pinInput.value.length, pinInput.value.length);
-});
-pinStep.addEventListener("click", (event) => {
-  const digit = event.target.closest("[data-digit]")?.dataset.digit;
-  if (digit !== undefined) editPin(digit);
-});
-deleteButton.addEventListener("click", () => editPin("Backspace"));
 backButton.addEventListener("click", backLoginStep);
 form.addEventListener("keydown", (event) => {
-  if (step === "username" || submitting || event.ctrlKey || event.altKey || event.metaKey) return;
-  if (event.key === "Escape") {
-    event.preventDefault();
-    backLoginStep();
-  } else if (event.target === pinInput && event.key === "Enter") {
-    event.preventDefault();
-    if (!submit.disabled) form.requestSubmit(submit);
-  } else if (event.target !== pinInput && (event.key === "Backspace" || /^[0-9]$/.test(event.key))) {
-    event.preventDefault();
-    editPin(event.key);
-  }
+  if (event.key !== "Escape" || step === "username" || submitting || event.ctrlKey || event.altKey || event.metaKey) return;
+  event.preventDefault();
+  backLoginStep();
 });
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (submitting) return;
-  if (step === "username") {
-    username = usernameInput.value.trim();
-    if (!username) {
-      errorText.textContent = "Introduce tu usuario.";
-      return;
-    }
-    errorText.textContent = "";
-    submitting = true;
-    continueButton.disabled = true;
-    usernameInput.readOnly = true;
-    try {
-      const { length } = await request("pin/format", { username });
-      if (Number.isInteger(length) && length >= 6 && length <= 12) verificationLength = length;
-    } catch {
-      // The verification step can still accept an older PIN when the length is unavailable.
-    } finally {
-      submitting = false;
-      showLoginStep("verify");
-    }
+  if (submitting || step !== "username") return;
+  username = usernameInput.value.trim();
+  if (!username) {
+    errorText.textContent = "Introduce tu usuario.";
     return;
   }
-  if (!validPin()) return;
-  const pin = pinInput.value;
+  errorText.textContent = "";
+  submitting = true;
+  continueButton.disabled = true;
+  usernameInput.readOnly = true;
+  verificationLength = await getPinLength(username);
+  submitting = false;
+  showLoginStep("verify");
+});
+
+async function completePin(pin) {
+  if (submitting || step === "username" || login.hidden) return;
   if (step === "new") {
     newPin = pin;
     showLoginStep("confirm");
@@ -315,6 +271,7 @@ form.addEventListener("submit", async (event) => {
   }
   errorText.textContent = "";
   submitting = true;
+  keypad.setBusy(true);
   pinStep.disabled = true;
   try {
     const authenticated = migrating
@@ -336,12 +293,13 @@ form.addEventListener("submit", async (event) => {
     } else await showUnavailable();
   } finally {
     submitting = false;
+    keypad.setBusy(false);
     if (!login.hidden) {
-      pinStep.disabled = false;
-      pinInput.focus();
+      pinStep.disabled = step === "username";
+      if (step !== "username") keypad.focus();
     }
   }
-});
+}
 
 async function start() {
   showBackground();
