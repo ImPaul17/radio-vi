@@ -13,7 +13,7 @@ from tkinter import font, messagebox, simpledialog
 
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageOps, ImageTk
 
-from radio_accounts import AccountStore
+from radio_accounts import AccountStore, valid_pin
 
 
 WIDTH, HEIGHT = 536, 346
@@ -300,6 +300,30 @@ class RadioPanel:
         self.window.after(50, self.read_messages)
 
 
+def pin_input(value):
+    return not value or len(value) <= 4 and value.isascii() and value.isdecimal()
+
+
+class ResetPinDialog(simpledialog.Dialog):
+    def __init__(self, parent, username):
+        self.username = username
+        super().__init__(parent, "Cambiar PIN")
+
+    def body(self, master):
+        tk.Label(master, text=f"PIN nuevo de 4 dígitos para {self.username}").pack(pady=(0, 5))
+        self.pin = tk.Entry(master, show="•", validate="key", validatecommand=(
+            self.register(pin_input), "%P"
+        ))
+        self.pin.pack(fill="x")
+        return self.pin
+
+    def validate(self):
+        return valid_pin(self.pin.get())
+
+    def apply(self):
+        self.result = self.pin.get()
+
+
 class AccountsPanel:
     def __init__(self, radio, accounts, users):
         self.radio = radio
@@ -354,11 +378,11 @@ class AccountsPanel:
         username.grid(row=6, column=1, sticky="ew", pady=(radio.px(5), radio.px(7)), ipady=radio.px(3))
         self.label(panel, "PIN").grid(row=7, column=0, sticky="w")
         pin = self.entry(panel, self.pin, show="•", validate="key", validatecommand=(
-            self.window.register(self.pin_input), "%P"
+            self.window.register(pin_input), "%P"
         ))
         pin.grid(row=7, column=1, sticky="ew", ipady=radio.px(3))
         pin.bind("<Return>", lambda _: self.create_user())
-        self.label(panel, "Entre 6 y 12 dígitos.", fg=SUBTITLE).grid(
+        self.label(panel, "4 dígitos.", fg=SUBTITLE).grid(
             row=8, column=1, sticky="w", pady=(radio.px(3), 0)
         )
         self.feedback_label = self.label(panel, textvariable=self.feedback, wraplength=radio.px(416),
@@ -407,10 +431,6 @@ class AccountsPanel:
         button.bind("<Return>", activate)
         return button
 
-    @staticmethod
-    def pin_input(value):
-        return not value or len(value) <= 12 and value.isascii() and value.isdecimal()
-
     def selected_user(self):
         selection = self.user_list.curselection()
         return self.user_list.get(selection[0]) if selection else None
@@ -436,8 +456,12 @@ class AccountsPanel:
 
     def create_user(self):
         username = self.username.get().strip()
+        pin = self.pin.get()
+        if not valid_pin(pin):
+            self.show_feedback("El PIN debe tener 4 dígitos.", error=True)
+            return
         try:
-            self.accounts.create_user(username, self.pin.get())
+            self.accounts.create_user(username, pin)
             self.show_users(self.accounts.list_users(), username)
         except ACCOUNT_ERRORS as error:
             self.show_feedback(str(error), error=True)
@@ -450,8 +474,8 @@ class AccountsPanel:
         username = self.selected_user()
         if username is None:
             return
-        pin = simpledialog.askstring("Cambiar PIN", f"PIN nuevo para {username} (6 a 12 dígitos)",
-                                     show="•", parent=self.window)
+        pin = ResetPinDialog(self.window, username).result
+        self.window.grab_set()
         if pin is None:
             return
         try:

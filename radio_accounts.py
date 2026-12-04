@@ -15,7 +15,9 @@ from unicodedata import normalize
 
 PIN_ROUNDS = 600_000
 SESSION_AGE = 7 * 24 * 60 * 60
-PIN_PATTERN = re.compile(r"[0-9]{6,12}")
+PIN_PATTERN = re.compile(r"[0-9]{4}")
+LEGACY_PIN_PATTERN = re.compile(r"[0-9]{6,12}")
+PIN_MIGRATION_REQUIRED = object()
 TOKEN_PATTERN = re.compile(r"[A-Za-z0-9_-]{43}")
 MEDIA_TOKEN_PATTERN = re.compile(r"([0-9a-f]{64})\.([0-9a-f]{64})")
 STATION_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]{0,47}")
@@ -36,10 +38,23 @@ def username_key(username):
     return name, name.casefold()
 
 
+def valid_pin(pin):
+    return isinstance(pin, str) and PIN_PATTERN.fullmatch(pin) is not None
+
+
+def valid_legacy_pin(pin):
+    return isinstance(pin, str) and LEGACY_PIN_PATTERN.fullmatch(pin) is not None
+
+
 def pin_hash(pin, salt):
-    if not isinstance(pin, str) or not PIN_PATTERN.fullmatch(pin):
-        raise ValueError("El PIN debe tener entre 6 y 12 dígitos.")
     return pbkdf2_hmac("sha256", pin.encode("ascii"), salt, PIN_ROUNDS)
+
+
+def new_pin_credentials(pin):
+    if not valid_pin(pin):
+        raise ValueError("El PIN debe tener 4 cifras.")
+    salt = token_bytes(16)
+    return salt, pin_hash(pin, salt)
 
 
 def token_digest(token):
@@ -101,8 +116,7 @@ class AccountStore:
 
     def create_user(self, username, pin):
         name, key = username_key(username)
-        salt = token_bytes(16)
-        digest = pin_hash(pin, salt)
+        salt, digest = new_pin_credentials(pin)
         with self._connect() as db:
             result = db.execute(
                 "INSERT INTO accounts (key, username, salt, pin_hash) VALUES (?, ?, ?, ?) ON CONFLICT(key) DO NOTHING",
@@ -123,8 +137,7 @@ class AccountStore:
 
     def set_pin(self, username, pin):
         _, key = username_key(username)
-        salt = token_bytes(16)
-        digest = pin_hash(pin, salt)
+        salt, digest = new_pin_credentials(pin)
         with self._connect() as db:
             if not db.execute("UPDATE accounts SET salt = ?, pin_hash = ? WHERE key = ?", (salt, digest, key)).rowcount:
                 raise ValueError("No se encontró ese usuario.")
@@ -143,11 +156,23 @@ class AccountStore:
         if account is None:
             return None
         key, salt, expected = account
+        if not (valid_pin(current_pin) or valid_legacy_pin(current_pin)):
+            raise CurrentPinMismatch("El PIN actual no es correcto.")
         if not compare_digest(pin_hash(current_pin, salt), expected):
             raise CurrentPinMismatch("El PIN actual no es correcto.")
+        return self._replace_pin(key, salt, expected, new_pin, session_digest=digest)
 
-        new_salt = token_bytes(16)
-        new_hash = pin_hash(new_pin, new_salt)
+    def migrate_pin(self, key, legacy_pin, new_pin):
+        if not valid_legacy_pin(legacy_pin):
+            return None
+        credentials = self._verify_pin(key, legacy_pin)
+        if credentials is None:
+            return None
+        salt, expected = credentials
+        return self._replace_pin(key, salt, expected, new_pin)
+
+    def _replace_pin(self, key, salt, expected, new_pin, *, session_digest=None):
+        new_salt, new_hash = new_pin_credentials(new_pin)
         new_token = token_urlsafe(32)
         new_digest = token_digest(new_token)
         with self._connect() as db:
@@ -155,8 +180,10 @@ class AccountStore:
             # Another PIN change, session revocation or admin reset may have happened during hashing.
             updated = db.execute("""
                 UPDATE accounts SET salt = ?, pin_hash = ? WHERE key = ? AND salt = ? AND pin_hash = ?
-                AND EXISTS (SELECT 1 FROM sessions WHERE digest = ? AND account = accounts.key AND expires > ?)
-            """, (new_salt, new_hash, key, salt, expected, digest, now))
+                AND (? IS NULL OR EXISTS (
+                    SELECT 1 FROM sessions WHERE digest = ? AND account = accounts.key AND expires > ?
+                ))
+            """, (new_salt, new_hash, key, salt, expected, session_digest, session_digest, now))
             if not updated.rowcount:
                 return None
             db.execute("DELETE FROM sessions WHERE account = ?", (key,))
@@ -166,25 +193,35 @@ class AccountStore:
             )
             return new_token, self._profile(db, new_digest, now)
 
-    def login(self, key, pin):
+    def _verify_pin(self, key, pin):
         with self._connect() as db:
             row = db.execute("SELECT salt, pin_hash FROM accounts WHERE key = ?", (key,)).fetchone()
         salt, expected = row or (EMPTY_SALT, EMPTY_HASH)
-        matches = compare_digest(pin_hash(pin, salt), expected)
-        if not matches or row is None:
-            return None
+        return row if compare_digest(pin_hash(pin, salt), expected) else None
 
+    def login(self, key, pin):
+        legacy_pin = valid_legacy_pin(pin)
+        if not (valid_pin(pin) or legacy_pin):
+            return None
+        credentials = self._verify_pin(key, pin)
+        if credentials is None:
+            return None
+        if legacy_pin:
+            return PIN_MIGRATION_REQUIRED
+
+        salt, expected = credentials
         token = token_urlsafe(32)
+        digest = token_digest(token)
         now = int(time())
         with self._connect() as db:
             db.execute("DELETE FROM sessions WHERE expires <= ?", (now,))
             created = db.execute("""
                 INSERT INTO sessions (digest, account, expires)
                 SELECT ?, key, ? FROM accounts WHERE key = ? AND salt = ? AND pin_hash = ?
-            """, (token_digest(token), now + SESSION_AGE, key, salt, expected))
+            """, (digest, now + SESSION_AGE, key, salt, expected))
             if not created.rowcount:
                 return None
-            profile = self._profile(db, token_digest(token), now)
+            profile = self._profile(db, digest, now)
         return token, profile
 
     def logout(self, token):

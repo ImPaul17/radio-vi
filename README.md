@@ -33,7 +33,9 @@ La reproducción usa los archivos locales del juego. Las descripciones de GTA 6 
 
 [GitHub Pages](https://impaul17.github.io/radio-vi/) aloja la interfaz. El servidor del PC, en el origen HTTPS indicado en `RADIO_MEDIA_URL`, exige una sesión para leer el catálogo y obtener acceso al audio. También conecta la pestaña de Radio VI con el móvil emparejado. La sesión web se guarda en la pestaña que inició sesión.
 
-En Windows, abre **Radio VI.exe** desde `dist/`. Pulsa **Usuarios**, escribe el nombre y un PIN de 6 a 12 dígitos, y pulsa **Crear usuario**. Los cambios se aplican al momento. Desde el mismo panel puedes cambiar un PIN o retirar el acceso. Las cuentas y las selecciones se guardan en `%LOCALAPPDATA%/Radio VI/accounts.sqlite3`.
+En Windows, abre **Radio VI.exe** desde `dist/`. Pulsa **Usuarios**, escribe el nombre y un PIN de cuatro cifras, y pulsa **Crear usuario**. Los cambios se aplican al momento. Desde el mismo panel puedes cambiar un PIN o retirar el acceso. Las cuentas y las selecciones se guardan en `%LOCALAPPDATA%/Radio VI/accounts.sqlite3`.
+
+Para entrar en la web, escribe tu usuario e introduce tu PIN con el teclado numérico de la pantalla o con el teclado físico. Si tu cuenta tiene un PIN de 6 a 12 cifras, introdúcelo una vez. La web te pedirá que elijas y confirmes un PIN de cuatro cifras antes de abrir la radio.
 
 Usa **Encender** y **Apagar** para controlar el servidor y el túnel de Cloudflare. El lanzador actualiza `RADIO_MEDIA_URL` con la sesión de Git cuando cambia el túnel. También puedes arrancarlo con `python "Lanzar Radio VI.py"`.
 

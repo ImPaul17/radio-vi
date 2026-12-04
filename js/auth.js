@@ -7,6 +7,43 @@ const login = document.getElementById("login-panel");
 const form = document.getElementById("login-form");
 const errorText = document.getElementById("login-error");
 const submit = document.getElementById("login-submit");
+const userStep = document.getElementById("login-user-step");
+const pinStep = document.getElementById("login-pin-step");
+const continueButton = document.getElementById("login-continue");
+const pinTitle = document.getElementById("login-pin-title");
+const pinHint = document.getElementById("login-pin-hint");
+const pinSlots = document.getElementById("login-pin-slots");
+const deleteButton = document.getElementById("login-pin-delete");
+const backButton = document.getElementById("login-pin-back");
+const usernameInput = form.elements.username;
+const pinInput = form.elements.pin;
+const newPinPattern = /^[0-9]{4}$/;
+const previousPinPattern = /^[0-9]{6,12}$/;
+const slots = Array.from({ length: 12 }, () => {
+  const slot = document.createElement("span");
+  slot.className = "radio-pin-slot";
+  pinSlots.append(slot);
+  return slot;
+});
+const pinSteps = {
+  verify: {
+    title: "Introduce tu PIN",
+    hint: "Si tienes un PIN anterior, introdúcelo completo.",
+  },
+  new: {
+    title: "Elige un PIN nuevo",
+    hint: "Tu cuenta ahora usa un PIN de cuatro cifras.",
+  },
+  confirm: {
+    title: "Confirma tu PIN nuevo",
+    hint: "Vuelve a introducir las cuatro cifras.",
+  },
+};
+let step = "username";
+let username = "";
+let previousPin = "";
+let newPin = "";
+let submitting = false;
 const mobileNoticeKey = "radio-vi-mobile-notice";
 const mobileDevice = navigator.userAgentData?.mobile === true || /iPhone|iPod|Android.*Mobile/i.test(navigator.userAgent) || (
   matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) <= 650
@@ -27,7 +64,7 @@ async function request(path, data) {
     const error = new Error("Error al conectar con Radio VI.");
     error.status = response.status;
     error.staleSession = staleSession;
-    if (response.status === 401 && path !== "login" && !staleSession) clearAccess();
+    if (response.status === 401 && path !== "login" && path !== "pin/migrate" && !staleSession) clearAccess();
     throw error;
   }
   const result = response.status === 204 ? undefined : await response.json();
@@ -114,12 +151,13 @@ function showLogin() {
   document.body.removeAttribute("data-loading-covers");
   login.hidden = false;
   void import("./radio-font.js");
-  form.elements.username.focus();
+  showLoginStep("username");
 }
 
 async function enter(accountSession) {
   session = accountSession;
   login.hidden = true;
+  clearPinMigration();
   form.reset();
   document.body.setAttribute("data-loading-covers", "");
   await import("./app.js");
@@ -135,26 +173,147 @@ async function confirmSession() {
   }
 }
 
+function validPin() {
+  return newPinPattern.test(pinInput.value) ||
+    (step === "verify" && previousPinPattern.test(pinInput.value));
+}
+
+function renderPin() {
+  const entered = pinInput.value.length;
+  const shown = entered <= 4 ? 4 : Math.min(entered + 1, slots.length);
+  slots.forEach((slot, index) => {
+    slot.hidden = index >= shown;
+    slot.classList.toggle("is-filled", index < entered);
+    slot.classList.toggle("is-next", index === entered);
+  });
+  deleteButton.disabled = entered === 0;
+  submit.disabled = !validPin();
+}
+
+function showLoginStep(nextStep, error = "") {
+  step = nextStep;
+  form.dataset.loginStep = step;
+  const details = pinSteps[step];
+  userStep.hidden = Boolean(details);
+  continueButton.disabled = Boolean(details);
+  usernameInput.readOnly = Boolean(details);
+  pinStep.hidden = !details;
+  pinStep.disabled = !details || submitting;
+  pinInput.value = "";
+  errorText.textContent = error;
+  if (!details) {
+    usernameInput.focus();
+    return;
+  }
+  pinTitle.textContent = details.title;
+  pinHint.textContent = details.hint;
+  submit.setAttribute("aria-label", step === "verify" ? "Entrar" : "Confirmar PIN");
+  pinInput.maxLength = step === "verify" ? 12 : 4;
+  pinInput.autocomplete = step === "verify" ? "current-password" : "new-password";
+  renderPin();
+  if (!submitting) pinInput.focus();
+}
+
+function clearPinMigration() {
+  previousPin = "";
+  newPin = "";
+}
+
+function backLoginStep() {
+  if (submitting) return;
+  newPin = "";
+  if (step === "confirm") {
+    showLoginStep("new");
+    return;
+  }
+  clearPinMigration();
+  showLoginStep(step === "new" ? "verify" : "username");
+}
+
+function editPin(key) {
+  const value = pinInput.value;
+  pinInput.value = key === "Backspace" ? value.slice(0, -1) : (value + key).slice(0, pinInput.maxLength);
+  pinInput.setSelectionRange(pinInput.value.length, pinInput.value.length);
+  errorText.textContent = "";
+  renderPin();
+}
+
+pinInput.addEventListener("input", () => {
+  pinInput.value = pinInput.value.replace(/[^0-9]/g, "").slice(0, pinInput.maxLength);
+  errorText.textContent = "";
+  renderPin();
+});
+pinInput.addEventListener("click", () => {
+  pinInput.setSelectionRange(pinInput.value.length, pinInput.value.length);
+});
+pinStep.addEventListener("click", (event) => {
+  const digit = event.target.closest("[data-digit]")?.dataset.digit;
+  if (digit !== undefined) editPin(digit);
+});
+deleteButton.addEventListener("click", () => editPin("Backspace"));
+backButton.addEventListener("click", backLoginStep);
+form.addEventListener("keydown", (event) => {
+  if (step === "username" || submitting || event.ctrlKey || event.altKey || event.metaKey) return;
+  if (event.key === "Escape") {
+    event.preventDefault();
+    backLoginStep();
+  } else if (event.target === pinInput && event.key === "Enter") {
+    event.preventDefault();
+    if (!submit.disabled) form.requestSubmit(submit);
+  } else if (event.target !== pinInput && (event.key === "Backspace" || /^[0-9]$/.test(event.key))) {
+    event.preventDefault();
+    editPin(event.key);
+  }
+});
+
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
+  if (submitting) return;
+  if (step === "username") {
+    username = usernameInput.value.trim();
+    if (username) showLoginStep("verify");
+    else errorText.textContent = "Introduce tu usuario.";
+    return;
+  }
+  if (!validPin()) return;
+  const pin = pinInput.value;
+  if (step === "new") {
+    newPin = pin;
+    showLoginStep("confirm");
+    return;
+  }
+  const migrating = step === "confirm";
+  if (migrating && pin !== newPin) {
+    newPin = "";
+    showLoginStep("new", "Los PIN no coinciden. Elige el nuevo PIN de nuevo.");
+    return;
+  }
   errorText.textContent = "";
-  submit.disabled = true;
+  submitting = true;
+  pinStep.disabled = true;
   try {
-    const authenticated = await request("login", {
-      username: form.elements.username.value,
-      pin: form.elements.pin.value,
-    });
-    await enter(authenticated);
+    const authenticated = migrating
+      ? await request("pin/migrate", { username, currentPin: previousPin, newPin })
+      : await request("login", { username, pin });
+    if (authenticated.migrationRequired) {
+      previousPin = pin;
+      showLoginStep("new");
+    } else await enter(authenticated);
   } catch (error) {
     if (!login.hidden) {
-      errorText.textContent = error.status === 429 ? "Demasiados intentos. Prueba más tarde."
+      const message = error.status === 429 ? "Demasiados intentos. Prueba más tarde."
         : [400, 401].includes(error.status) ? "Usuario o PIN incorrectos."
-          : "No se pudo iniciar sesión. Inténtalo de nuevo.";
-      form.elements.pin.value = "";
-      form.elements.pin.focus();
+          : migrating ? "No se pudo cambiar el PIN. Vuelve a identificarte."
+            : "No se pudo iniciar sesión. Inténtalo de nuevo.";
+      clearPinMigration();
+      showLoginStep("verify", message);
     } else await showUnavailable();
   } finally {
-    submit.disabled = false;
+    submitting = false;
+    if (!login.hidden) {
+      pinStep.disabled = false;
+      pinInput.focus();
+    }
   }
 });
 
@@ -182,6 +341,12 @@ async function start() {
 }
 
 window.addEventListener("pageshow", confirmSession);
+window.addEventListener("pagehide", () => {
+  if (!login.hidden) {
+    clearPinMigration();
+    showLoginStep("username");
+  }
+});
 document.addEventListener("visibilitychange", confirmSession);
 setInterval(confirmSession, 60000);
 void start().catch(showUnavailable);

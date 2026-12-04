@@ -1,6 +1,7 @@
 import { bindSwipe } from "./controls.js";
 
-const pinPattern = /^[0-9]{6,12}$/;
+const currentPinPattern = /^(?:[0-9]{4}|[0-9]{6,12})$/;
+const newPinPattern = /^[0-9]{4}$/;
 
 export function createAccountPanel({ getUsername, onChangePin, onLogout, onViewChange, onMove, onSelect }) {
   const panel = document.getElementById("account-panel");
@@ -77,9 +78,14 @@ export function createAccountPanel({ getUsername, onChangePin, onLogout, onViewC
   async function changePin(event) {
     event.preventDefault();
     if (busy) return;
-    if (!pinPattern.test(currentPin.value) || !pinPattern.test(newPin.value)) {
-      status.textContent = "Usa entre 6 y 12 dígitos en cada PIN.";
-      (pinPattern.test(currentPin.value) ? newPin : currentPin).focus();
+    if (!currentPinPattern.test(currentPin.value)) {
+      status.textContent = "Introduce tu PIN actual.";
+      currentPin.focus();
+      return;
+    }
+    if (!newPinPattern.test(newPin.value)) {
+      status.textContent = "El PIN nuevo debe tener cuatro cifras.";
+      newPin.focus();
       return;
     }
     if (newPin.value !== confirmPin.value) {
@@ -104,7 +110,7 @@ export function createAccountPanel({ getUsername, onChangePin, onLogout, onViewC
       } else if (error.status === 429) {
         status.textContent = "Demasiados intentos. Prueba más tarde.";
       } else if (error.status === 400) {
-        status.textContent = "El PIN nuevo debe tener entre 6 y 12 dígitos.";
+        status.textContent = "El PIN nuevo debe tener cuatro cifras.";
         focusAfterSave = newPin;
       } else {
         status.textContent = "No se pudo cambiar el PIN. Vuelve a intentarlo.";

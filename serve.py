@@ -17,7 +17,15 @@ from urllib.parse import parse_qs, unquote
 
 from controller_relay import ControllerRelay, RELAY_ROUTES, RelayError
 from fu_releases import start_fu_release_importer
-from radio_accounts import AccountStore, CurrentPinMismatch, PIN_PATTERN, SESSION_AGE, username_key
+from radio_accounts import (
+    AccountStore,
+    CurrentPinMismatch,
+    PIN_MIGRATION_REQUIRED,
+    SESSION_AGE,
+    username_key,
+    valid_legacy_pin,
+    valid_pin,
+)
 
 
 AUDIO_TYPES = {".opus": "audio/ogg", ".m4a": "audio/mp4"}
@@ -28,7 +36,7 @@ MAX_ACCOUNT_BODY = 8192
 SESSION_COOKIE = "radio_vi_session"
 HEALTH_ROUTE = "/api/health"
 PLAYBACK_ORIGIN = "https://impaul17.github.io"
-ACCOUNT_ROUTES = frozenset(("/api/login", "/api/logout", "/api/pin", "/api/stations"))
+ACCOUNT_ROUTES = frozenset(("/api/login", "/api/logout", "/api/pin", "/api/pin/migrate", "/api/stations"))
 HOST_RELAY_ROUTES = frozenset(("/controller/session", "/controller/poll", "/controller/close"))
 CORS_HEADERS = ("Authorization", "Content-Type", "Range", "If-Range")
 
@@ -248,31 +256,50 @@ class RadioHandler(SimpleHTTPRequestHandler):
         except ValueError:
             return self.client_address[0]
 
-    def login(self, payload):
+    @staticmethod
+    def account_key(payload):
         try:
             _, account = username_key(payload.get("username"))
+            return account
         except ValueError:
-            account = ""
-        pin = payload.get("pin")
-        if not self.attempts.allow(self.login_source(), account):
+            return ""
+
+    def check_attempt(self, attempts, account):
+        if not attempts.allow(self.login_source(), account):
             raise RelayError(HTTPStatus.TOO_MANY_REQUESTS, "Demasiados intentos. Prueba de nuevo en unos minutos.")
-        if not isinstance(pin, str) or not PIN_PATTERN.fullmatch(pin):
-            raise RelayError(HTTPStatus.UNAUTHORIZED, "Usuario o PIN incorrectos.")
-        result = self.accounts.login(account, pin)
+
+    def finish_login(self, result):
         if result is None:
             raise RelayError(HTTPStatus.UNAUTHORIZED, "Usuario o PIN incorrectos.")
+        if result is PIN_MIGRATION_REQUIRED:
+            self.send_json(HTTPStatus.OK, {"migrationRequired": True})
+            return
         self.accounts.logout(self.session_token())
         token, profile = result
         self.send_profile(token, profile, issue_session=True)
 
+    def login(self, payload):
+        account = self.account_key(payload)
+        self.check_attempt(self.attempts, account)
+        self.finish_login(self.accounts.login(account, payload.get("pin")))
+
+    def migrate_pin(self, payload):
+        account = self.account_key(payload)
+        current_pin, new_pin = payload.get("currentPin"), payload.get("newPin")
+        if not valid_pin(new_pin):
+            raise RelayError(HTTPStatus.BAD_REQUEST, "El nuevo PIN debe tener 4 cifras.")
+        self.check_attempt(self.pin_attempts, account)
+        self.finish_login(self.accounts.migrate_pin(account, current_pin, new_pin))
+
     def change_pin(self, payload):
         profile = self.require_profile()
         current_pin, new_pin = payload.get("currentPin"), payload.get("newPin")
-        if any(not isinstance(pin, str) or not PIN_PATTERN.fullmatch(pin) for pin in (current_pin, new_pin)):
-            raise RelayError(HTTPStatus.BAD_REQUEST, "El PIN debe tener entre 6 y 12 dígitos.")
+        if not (valid_pin(current_pin) or valid_legacy_pin(current_pin)):
+            raise RelayError(HTTPStatus.BAD_REQUEST, "Introduce el PIN actual.")
+        if not valid_pin(new_pin):
+            raise RelayError(HTTPStatus.BAD_REQUEST, "El nuevo PIN debe tener 4 cifras.")
         _, account = username_key(profile["username"])
-        if not self.pin_attempts.allow(self.login_source(), account):
-            raise RelayError(HTTPStatus.TOO_MANY_REQUESTS, "Demasiados intentos. Prueba de nuevo en unos minutos.")
+        self.check_attempt(self.pin_attempts, account)
         try:
             result = self.accounts.change_pin(self.session_token(), current_pin, new_pin)
         except CurrentPinMismatch as error:
@@ -291,6 +318,8 @@ class RadioHandler(SimpleHTTPRequestHandler):
             self.send_json(HTTPStatus.OK, {}, cookie=cookie)
         elif self.path == "/api/pin":
             self.change_pin(payload)
+        elif self.path == "/api/pin/migrate":
+            self.migrate_pin(payload)
         else:
             self.require_profile()
             try:
