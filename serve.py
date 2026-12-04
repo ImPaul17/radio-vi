@@ -16,6 +16,7 @@ from time import monotonic
 from urllib.parse import unquote
 
 from controller_relay import ControllerRelay, RELAY_ROUTES, RelayError
+from fu_releases import start_fu_release_importer
 from radio_accounts import AccountStore, CurrentPinMismatch, PIN_PATTERN, SESSION_AGE, username_key
 
 
@@ -405,5 +406,7 @@ if __name__ == "__main__":
         pin_attempts=LoginAttempts(),
     )
     with ThreadingHTTPServer(("127.0.0.1", args.port), handler) as server:
+        if args.media_only and args.accounts_db is None:
+            start_fu_release_importer(root, allowed_files)
         print(f"Radio VI en http://127.0.0.1:{server.server_port}/", flush=True)
         server.serve_forever()

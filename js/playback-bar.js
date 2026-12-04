@@ -1,5 +1,11 @@
 import { bindSwipe } from "./controls.js";
 
+const premiereDate = new Intl.DateTimeFormat("es-ES", { day: "numeric", month: "long", timeZone: "UTC" });
+
+function scheduledLabel(entry) {
+  return `Próximamente · ${premiereDate.format(new Date(entry.premiere))}`;
+}
+
 function timeLabel(value) {
   const seconds = Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
   return String(Math.floor(seconds / 60)).padStart(2, "0") + ":" + String(seconds % 60).padStart(2, "0");
@@ -14,6 +20,19 @@ function trackRow(entry, index) {
   const title = document.createElement("strong");
   title.textContent = entry.title;
   info.append(title);
+  if (entry.scheduled) {
+    button.setAttribute("aria-disabled", "true");
+    title.title = entry.title;
+    const status = document.createElement("span");
+    const time = document.createElement("time");
+    time.dateTime = entry.premiere;
+    time.textContent = scheduledLabel(entry);
+    status.append(time);
+    info.append(status);
+    button.append(info);
+    row.append(button);
+    return row;
+  }
   const credits = [entry.artist, entry.album].filter(Boolean).join(" · ");
   if (credits) {
     const attribution = document.createElement("span");
@@ -35,7 +54,8 @@ function trackStop(entry, index) {
   stop.className = "playlist-stop";
   stop.dataset.index = index;
   stop.tabIndex = -1;
-  stop.setAttribute("aria-label", `Seleccionar ${entry.title}`);
+  const label = entry.scheduled ? `${entry.title} · ${scheduledLabel(entry)}` : entry.title;
+  stop.setAttribute("aria-label", `Seleccionar ${label}`);
   return stop;
 }
 
@@ -93,8 +113,12 @@ export function createPlaybackBar({ onChoose, onStep, onSeek, onToggle }) {
     playlistWindow.toggleAttribute("data-empty", !visibleRows);
     playlistWindow.style.setProperty("--playlist-last-row", String(Math.max(0, visibleRows - 1)));
     playlistWindow.style.setProperty("--playlist-selected-row", String(Math.max(0, selected - firstVisible)));
-    selectButton.disabled = selected < 0;
-    if (selected >= 0) selectButton.setAttribute("aria-label", `Reproducir ${queue[selected].title}`);
+    const chosen = queue[selected];
+    selectButton.disabled = !chosen || Boolean(chosen.scheduled);
+    if (chosen) {
+      const label = chosen.scheduled ? scheduledLabel(chosen) : `Reproducir ${chosen.title}`;
+      selectButton.setAttribute("aria-label", label);
+    }
     if (focus || hadRowFocus) {
       const target = list.children[selected - firstVisible]?.firstElementChild ?? toggle;
       if (target !== document.activeElement) target.focus({ preventScroll: true });
@@ -149,7 +173,7 @@ export function createPlaybackBar({ onChoose, onStep, onSeek, onToggle }) {
   }
 
   function playSelection() {
-    if (!isOpen() || selected < 0) return false;
+    if (!isOpen() || selected < 0 || queue[selected].scheduled) return false;
     onChoose(selected);
     return true;
   }
@@ -175,8 +199,8 @@ export function createPlaybackBar({ onChoose, onStep, onSeek, onToggle }) {
       renderWindow();
     }
     toggle.disabled = !queue.length;
-    $("song-previous").disabled = queue.length < 2;
-    $("song-next").disabled = queue.length < 2;
+    $("song-previous").disabled = state.playableCount < 2;
+    $("song-next").disabled = state.playableCount < 2;
     slider.disabled = off || !state.playing || !state.duration;
     if (scrubKey !== positionKey || slider.disabled) {
       scrubKey = "";

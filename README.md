@@ -10,7 +10,7 @@ Desde la carpeta del proyecto, ejecuta `python serve.py` y abre [Radio VI](http:
 - Arrastra hacia arriba para acceder a **Extra Radio** y una vez más para abrir **Mis emisoras**. Baja desde **Radio** para escuchar The Sniper of La Perle en **Bajo Demanda**. También puedes usar ↑ y ↓ o el stick derecho. El selector siempre muestra tres secciones.
 - En **Ajustes → Mis emisoras** puedes buscar y añadir emisoras de cualquier sección. Arrastra la selección o usa sus flechas para ordenarla y pulsa **Guardar**. El orden se guarda en tu cuenta.
 - En **Ajustes → Mi cuenta** puedes consultar el usuario activo, cambiar tu PIN y cerrar sesión. Al cambiar el PIN, la sesión actual sigue activa y las demás sesiones deben volver a identificarse.
-- En **Extra Radio** puedes cambiar entre las seis emisoras. Al intentar sintonizar un hueco vacío en **Extra Radio** o **Bajo Demanda**, el carrusel vuelve al centro y suena el efecto de sintonía.
+- En **Extra Radio** y **Mis emisoras**, el selector recorre la sección en bucle a partir de seis emisoras. Al intentar sintonizar un hueco vacío en una sección sin bucle, el carrusel vuelve al centro y suena el efecto de sintonía.
 - Selecciona una emisora para escucharla. Las flechas y L1/R1 también reproducen el efecto de sintonía.
 - La radio arranca apagada. Pulsa **Encender**, espacio o ✕ en el mando para empezar a escuchar. Las tres secciones comparten el encendido y cada emisora conserva su posición.
 - La barra L1/R1 indica la posición y permite saltar a cualquier entrada.
@@ -24,6 +24,8 @@ Desde la carpeta del proyecto, ejecuta `python serve.py` y abre [Radio VI](http:
 - Mantén la cruceta, un stick, L1/R1, L2/R2 o una tecla de dirección para repetir el movimiento mientras esté disponible.
 
 El reproductor carga `media/radio-local/manifest.json`. Reproduce las emisiones continuas y avanza entre los cortes en las demás emisoras. En el selector se muestra el título del corte cuando el catálogo de audio lo identifica. Guarda el PNG de cada emisora a 1500 × 1500 en `media/logos/png/` y su WebP para la interfaz en `assets/covers/`. `media/` está excluida de Git. Las fotografías de fondo están acreditadas en `assets/`.
+
+En **FU Soundz**, los estrenos pendientes muestran su fecha en la lista. El servidor comprueba el canal oficial de FU Movement mientras está encendido e incorpora el audio de cada batalla a su posición cuando el vídeo está disponible. Para importar estos audios usa yt-dlp y FFmpeg.
 
 La reproducción usa los archivos locales del juego. Las descripciones de GTA 6 Radio y los [créditos oficiales](https://www.rockstargames.com/VI/credits) sirven para identificar canciones e intérpretes. En las emisiones continuas el título cambia al llegar a una marca del audio local. Los capítulos pendientes de identificar se muestran por número. Cuando hay créditos de composición, se pueden consultar al pasar el puntero sobre el nombre del intérprete.
 

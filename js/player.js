@@ -2,6 +2,16 @@ import { mediaUrl } from "./media-url.js";
 
 const mediaDirectory = mediaUrl("media/radio-local/");
 const availabilityTimeout = 6000;
+const emptyQueues = { entries: [], playable: [] };
+
+function hasAudioSource(track) {
+  return typeof track?.src === "string" && Boolean(track.src.trim());
+}
+
+function hasPremiere(track) {
+  return typeof track?.premiere === "string" && /^\d{4}-\d{2}-\d{2}$/.test(track.premiere) &&
+    Number.isFinite(Date.parse(track.premiere));
+}
 
 async function loadLibrary() {
   try {
@@ -12,7 +22,7 @@ async function loadLibrary() {
     if (response.ok) {
       const manifest = await response.json();
       return Object.fromEntries(Object.entries(manifest ?? {}).filter(([, tracks]) => (
-        Array.isArray(tracks) && tracks.length && tracks.every((track) => typeof track?.src === "string" && track.src.trim())
+        Array.isArray(tracks) && tracks.length && tracks.every((track) => hasAudioSource(track) || hasPremiere(track))
       )));
     }
   } catch {
@@ -22,7 +32,7 @@ async function loadLibrary() {
 }
 
 async function hasAudio(manifest, stationIds = Object.keys(manifest)) {
-  const paths = stationIds.map((id) => manifest[id]?.[0].src).filter(Boolean).slice(0, 3);
+  const paths = stationIds.map((id) => manifest[id]?.find(hasAudioSource)?.src).filter(Boolean).slice(0, 3);
   const signal = AbortSignal.timeout(availabilityTimeout);
   try {
     await Promise.any(paths.map(async (path) => {
@@ -129,7 +139,7 @@ export function createRadioPlayer({ audio, tune, stationIds, onChange, onUpdate 
     }
 
     const playlist = library[id];
-    if (!playlist?.length) {
+    if (!playlist?.some(hasAudioSource)) {
       audio.pause();
       ++playRequest;
       showTrack("Audio no disponible");
@@ -156,14 +166,14 @@ export function createRadioPlayer({ audio, tune, stationIds, onChange, onUpdate 
     changeStation(id);
     const position = positions.get(id);
     if (shuffleEnabled && !position) {
-      const queue = queueFor(id);
+      const { playable: queue } = stationQueues(id);
       if (queue.length) {
         const entry = queue[shuffleSelection(id, 1, queue.length, -1)];
         loadTrack(playlist, entry.index, entry.start);
         return;
       }
     }
-    loadTrack(playlist, position?.index ?? 0, position?.time);
+    loadTrack(playlist, position?.index ?? playlist.findIndex(hasAudioSource), position?.time);
   }
 
   function pause() {
@@ -181,13 +191,14 @@ export function createRadioPlayer({ audio, tune, stationIds, onChange, onUpdate 
     tune.play().catch(() => {});
   }
 
-  function queueFor(id) {
+  function stationQueues(id) {
     const playlist = library?.[id];
-    if (!playlist) return [];
+    if (!playlist) return emptyQueues;
     if (queues.has(id)) return queues.get(id);
 
-    const hasMusic = playlist.some((item) => item.src.includes("/Musica/"));
-    const queue = playlist.flatMap((item, index) => {
+    const hasMusic = playlist.some((item) => hasAudioSource(item) && item.src.includes("/Musica/"));
+    const entries = playlist.flatMap((item, index) => {
+      if (!hasAudioSource(item)) return [{ ...item, scheduled: true, index, start: 0 }];
       if (item.chapters?.length) {
         return item.chapters
           .filter((chapter) => chapter.trackId !== 6666)
@@ -196,24 +207,28 @@ export function createRadioPlayer({ audio, tune, stationIds, onChange, onUpdate 
       if (hasMusic && !item.src.includes("/Musica/") && !item.artist) return [];
       return [{ ...item, index, start: 0 }];
     });
-    queues.set(id, queue);
-    return queue;
+    const result = { entries, playable: entries.filter((entry) => !entry.scheduled) };
+    queues.set(id, result);
+    return result;
   }
 
-  function getPlayback(id) {
+  function getPlayback(id, { playableOnly = false } = {}) {
     const loaded = loadedStation === id;
     const playing = requestedStation === id && loaded && !audio.paused && !audio.ended;
     const position = loaded ? { index: trackIndex, time: audio.currentTime } : positions.get(id);
-    const { index, time } = position ?? { index: 0, time: 0 };
-    const item = library?.[id]?.[index];
+    const playlist = library?.[id];
+    const index = position?.index ?? Math.max(0, playlist?.findIndex(hasAudioSource) ?? 0);
+    const time = position?.time ?? 0;
+    const item = playlist?.[index];
     const chapter = item?.chapters?.findLast((part) => part.start <= time);
     const start = chapter?.start ?? 0;
     const end = item?.chapters?.find((part) => part.start > time)?.start ??
       (loaded && Number.isFinite(audio.duration) ? audio.duration : (item?.durationMs ?? 0) / 1000);
-    const queue = queueFor(id);
-    const active = queue.findIndex((entry) => entry.index === index && entry.start === start);
+    const { entries, playable } = stationQueues(id);
+    const queue = playableOnly ? playable : entries;
+    const active = queue.findIndex((entry) => !entry.scheduled && entry.index === index && entry.start === start);
     return {
-      queue, active, playing, index, time, start,
+      queue, playableCount: playable.length, active, playing, index, time, start,
       elapsed: Math.max(0, time - start), duration: Math.max(0, end - start),
     };
   }
@@ -256,7 +271,7 @@ export function createRadioPlayer({ audio, tune, stationIds, onChange, onUpdate 
   function prepareShuffle() {
     chapterEnd = undefined;
     if (!shuffleEnabled || !loadedStation || requestedStation !== loadedStation) return;
-    const { queue, active, time } = getPlayback(loadedStation);
+    const { queue, active, time } = getPlayback(loadedStation, { playableOnly: true });
     if (!queue.length) return;
     shuffleState(loadedStation, queue.length, active);
     chapterEnd = library[loadedStation][trackIndex]?.chapters?.find(({ start }) => start > time)?.start;
@@ -282,22 +297,23 @@ export function createRadioPlayer({ audio, tune, stationIds, onChange, onUpdate 
   }
 
   function playQueueEntry(id, selection) {
-    const { queue, active } = getPlayback(id);
-    const entry = queue[selection];
-    if (!entry) return;
+    const entry = stationQueues(id).entries[selection];
+    if (!entry || entry.scheduled) return;
     if (shuffleEnabled) {
+      const { queue, active } = getPlayback(id, { playableOnly: true });
+      const index = queue.indexOf(entry);
       const state = shuffleState(id, queue.length, active);
-      if (state.history[state.cursor] !== selection) {
-        state.history.splice(state.cursor + 1, state.history.length, selection);
+      if (state.history[state.cursor] !== index) {
+        state.history.splice(state.cursor + 1, state.history.length, index);
         state.cursor++;
-        state.remaining = state.remaining.filter((index) => index !== selection);
+        state.remaining = state.remaining.filter((candidate) => candidate !== index);
       }
     }
     playEntry(id, entry);
   }
 
   function stepQueue(id, direction) {
-    const { queue, active, index, time } = getPlayback(id);
+    const { queue, active, index, time } = getPlayback(id, { playableOnly: true });
     if (!queue.length) return;
     if (shuffleEnabled) {
       playEntry(id, queue[shuffleSelection(id, direction, queue.length, active)]);
@@ -328,12 +344,13 @@ export function createRadioPlayer({ audio, tune, stationIds, onChange, onUpdate 
 
   audio.addEventListener("ended", () => {
     if (!requestedStation || loadedStation !== requestedStation || !audio.ended) return;
-    if (shuffleEnabled && queueFor(loadedStation).length) {
+    if (shuffleEnabled && stationQueues(loadedStation).playable.length) {
       stepQueue(loadedStation, 1);
       return;
     }
     const playlist = library[loadedStation];
-    loadTrack(playlist, (trackIndex + 1) % playlist.length);
+    const next = playlist.findIndex((track, index) => index > trackIndex && hasAudioSource(track));
+    loadTrack(playlist, next >= 0 ? next : playlist.findIndex(hasAudioSource));
   });
 
   audio.addEventListener("error", () => {

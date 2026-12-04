@@ -60,7 +60,10 @@ def audio_samples(catalog):
     samples = []
     for tracks in (catalog.get("afrobank", []), *reversed(list(catalog.values()))):
         for track in tracks:
-            path = PurePosixPath(unquote(track["src"]))
+            source = track.get("src")
+            if not isinstance(source, str) or not source:
+                continue
+            path = PurePosixPath(unquote(source))
             if path.is_absolute() or ".." in path.parts or path.suffix.lower() not in {".m4a", ".opus"}:
                 continue
             sample = quote(path.as_posix(), safe="/")

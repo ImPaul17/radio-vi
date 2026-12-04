@@ -208,8 +208,9 @@ function renderPlayback() {
 }
 
 function stationIndex(index) {
-  if (mode !== "radio") return index;
   const { length } = currentShelf();
+  const loops = mode === "radio" || ((mode === "extra" || mode === "my") && length >= 6);
+  if (!loops || !length) return index;
   return ((index % length) + length) % length;
 }
 
@@ -250,14 +251,14 @@ async function preloadCovers() {
   clearTimeout(timeout);
 }
 
-function stationCard(station, index, active) {
+function stationCard(station, index, offset) {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "card";
   button.dataset.station = station.id;
   button.setAttribute("aria-label", station.name);
   button.title = station.name;
-  if (active) button.setAttribute("aria-current", "true");
+  if (offset === 0) button.setAttribute("aria-current", "true");
 
   const image = coverImages.get(station.id);
   if (image) {
@@ -270,7 +271,7 @@ function stationCard(station, index, active) {
     button.append(placeholder);
   }
 
-  button.addEventListener("click", () => select(index));
+  button.addEventListener("click", () => select(index, Math.sign(offset)));
   return button;
 }
 
@@ -293,7 +294,7 @@ function renderCards(direction) {
   const visible = cardOffsets.map((offset) => {
     const index = stationIndex(selected + offset);
     const station = currentShelf()[index];
-    return station ? stationCard(station, index, offset === 0) : emptyStationCard(offset);
+    return station ? stationCard(station, index, offset) : emptyStationCard(offset);
   });
   cards.replaceChildren(...visible);
   if (focusWasInCards) {
