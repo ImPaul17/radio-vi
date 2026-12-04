@@ -1,3 +1,5 @@
+const stationArrow = new URL("../assets/station-arrow.png", import.meta.url);
+
 function searchKey(value) {
   return value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
@@ -9,7 +11,17 @@ function stationAction(action, label, icon) {
   button.dataset.action = action;
   button.setAttribute("aria-label", label);
   button.title = label;
-  button.textContent = icon;
+  if (icon) {
+    button.textContent = icon;
+  } else {
+    const arrow = document.createElement("img");
+    arrow.src = stationArrow;
+    arrow.alt = "";
+    arrow.width = 20;
+    arrow.height = 20;
+    arrow.draggable = false;
+    button.append(arrow);
+  }
   return button;
 }
 
@@ -74,8 +86,8 @@ export function createMyStationsEditor({ stations, getSelected, onViewChange, on
   function renderOrder() {
     orderList.replaceChildren(...draft.map((id, index) => {
       const station = catalog.get(id);
-      const up = stationAction("up", `Subir ${station.name}`, "↑");
-      const down = stationAction("down", `Bajar ${station.name}`, "↓");
+      const up = stationAction("up", `Subir ${station.name}`);
+      const down = stationAction("down", `Bajar ${station.name}`);
       const remove = stationAction("remove", `Quitar ${station.name}`, "−");
       up.disabled = saving || index === 0;
       down.disabled = saving || index === draft.length - 1;

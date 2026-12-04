@@ -24,8 +24,9 @@ export function createSettingsControl({ onOpen, onClose, onMove, onSelect, onShu
   ];
   const stations = document.getElementById("my-stations-edit");
   const account = document.getElementById("account-settings");
+  const controller = document.getElementById("controller-settings");
   const links = new Map([
-    [document.getElementById("controller-settings"), { label: "Abrir mando móvil", open: onController }],
+    [controller, { label: "Abrir mando móvil", open: onController }],
     [stations, { label: "Editar mis emisoras", open: onEditStations }],
     [account, { label: "Abrir mi cuenta", open: onAccount }],
   ]);
@@ -141,5 +142,6 @@ export function createSettingsControl({ onOpen, onClose, onMove, onSelect, onShu
     moveSelection,
     showStationEditor: (open) => showSubview(open, stations, "Mis emisoras"),
     showAccount: (open) => showSubview(open, account, "Mi cuenta"),
+    showController: (open) => showSubview(open, controller, "Mando móvil"),
   };
 }

@@ -96,10 +96,12 @@ const volumeControl = createVolumeControl({
 const controllerPairing = createControllerPairing({
   relay: mediaUrl(""),
   getScene: () => sceneSource,
+  onPress: playPowerSound,
   onViewChange(open) {
-    $("settings-options").hidden = open;
+    settingsControl.showController(open);
     if ($("settings-dialog").open) {
-      $(open ? "settings-exit" : "settings-select").focus({ preventScroll: true });
+      if (open) $("controller-back").focus({ preventScroll: true });
+      playPowerSound();
     }
   },
   onPaired() {

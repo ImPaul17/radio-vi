@@ -26,11 +26,12 @@ function drawCode(canvas, url) {
   }
 }
 
-export function createControllerPairing({ relay, getScene, onViewChange, onPaired }) {
+export function createControllerPairing({ relay, getScene, onViewChange, onPaired, onPress }) {
   const panel = document.getElementById("controller-pairing");
   const hint = document.getElementById("controller-pairing-status");
   const canvas = document.getElementById("controller-qr");
   const link = document.getElementById("controller-link");
+  const back = document.getElementById("controller-back");
   const retry = document.getElementById("controller-retry");
   const disconnect = document.getElementById("controller-disconnect");
   const frames = [];
@@ -108,8 +109,24 @@ export function createControllerPairing({ relay, getScene, onViewChange, onPaire
     render();
   }
 
-  retry.addEventListener("click", begin);
-  disconnect.addEventListener("click", endSession);
+  function closeView() {
+    if (panel.hidden) return false;
+    panel.hidden = true;
+    onViewChange(false);
+    if (!paired) endSession();
+    return true;
+  }
+
+  back.addEventListener("click", closeView);
+  link.addEventListener("click", onPress);
+  retry.addEventListener("click", () => {
+    onPress();
+    void begin();
+  });
+  disconnect.addEventListener("click", () => {
+    onPress();
+    endSession();
+  });
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) clearFrames();
   });
@@ -123,13 +140,7 @@ export function createControllerPairing({ relay, getScene, onViewChange, onPaire
       if (state === "closed" || state === "error") void begin();
     },
     isOpen: () => !panel.hidden,
-    closeView() {
-      if (panel.hidden) return false;
-      panel.hidden = true;
-      onViewChange(false);
-      if (!paired) endSession();
-      return true;
-    },
+    closeView,
     nextGamepad() {
       if (state !== "connected") return undefined;
       const frame = frames.shift();

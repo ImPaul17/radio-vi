@@ -35,20 +35,20 @@
 .station-library-hint, .station-editor-empty, #my-stations-status { margin: 0; color: #ddd; }
 .station-editor-empty { padding-block-start: 12px; }
 .station-library input {
+  appearance: none;
   width: 100%;
   min-height: 40px;
-  border: 0;
-  border-bottom: 1px solid #fffa;
+  border: 2px solid #0b090d;
   border-radius: 0;
-  padding: 6px 2px;
+  padding: 6px 9px;
   font: inherit;
   font-size: 1rem;
   color: inherit;
-  background: transparent;
+  background: #f8e8df22;
   -webkit-text-stroke: inherit;
 }
 .station-library input::placeholder { color: #ccc; }
-.station-library input:focus-visible { outline: none; border-bottom-color: #fff; }
+.station-library input:focus-visible { outline: none; box-shadow: inset 0 0 0 1px #fff9; }
 .station-editor-list {
   display: grid;
   align-content: start;
@@ -60,7 +60,21 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   list-style: none;
+  scrollbar-color: #f9f8f4 #f8e8df52;
   scrollbar-width: thin;
+}
+@supports selector(::-webkit-scrollbar) {
+  .station-editor-list { scrollbar-color: auto; scrollbar-width: auto; }
+  .station-editor-list::-webkit-scrollbar { width: 8px; }
+  .station-editor-list::-webkit-scrollbar-track {
+    background: #f8e8df65;
+    border: 1px solid #000;
+  }
+  .station-editor-list::-webkit-scrollbar-thumb {
+    background: #f9f8f4;
+    border: 1px solid #000;
+    border-radius: 0;
+  }
 }
 .station-editor-row {
   display: grid;
@@ -75,7 +89,7 @@
 #my-stations-results .station-editor-row { cursor: pointer; }
 .station-editor-row[data-drop="before"] { border-block-start-color: #fff; }
 .station-editor-row[data-drop="after"] { border-block-end-color: #fff; }
-.station-editor-row img { display: block; width: 42px; height: 42px; object-fit: cover; }
+.station-editor-row > img { display: block; width: 42px; height: 42px; object-fit: cover; }
 .station-editor-row strong, .station-editor-row small { display: block; }
 .station-editor-row strong { font-size: 1.06rem; line-height: 1.1; }
 .station-editor-row small { margin-block-start: 2px; color: #ddd; font-size: .79rem; }
@@ -89,6 +103,9 @@
   color: #ddd;
 }
 .station-editor-actions button:hover:not(:disabled) { color: #fff; }
+.station-editor-actions button img { display: block; pointer-events: none; }
+.station-editor-actions [data-action="up"] img { transform: rotate(90deg); }
+.station-editor-actions [data-action="down"] img { transform: rotate(-90deg); }
 .station-library button:focus-visible { outline: none; color: #fff; scale: 1.1; }
 .station-editor-actions button:disabled, .station-library .playback-action:disabled { opacity: .42; }
 

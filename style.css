@@ -418,6 +418,7 @@ button.settings-option span { grid-column: 2 / 4; }
 #settings-exit { display: flex; margin: 14px 0 0 auto; }
 #settings-exit[hidden] { display: none; }
 .controller-pairing { display: grid; justify-items: center; gap: 12px; text-align: center; }
+.controller-pairing-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; }
 .controller-pairing h2 { margin: 0; font-size: clamp(1.4rem, 3vw, 2rem); }
 .controller-pairing p { margin: 0; font-size: 1rem; text-transform: none; }
 .controller-pairing canvas { width: min(100%, 250px, 47svh); height: auto; image-rendering: pixelated; }

@@ -3,12 +3,15 @@ const pinPattern = /^[0-9]{6,12}$/;
 export function createAccountPanel({ getUsername, onChangePin, onLogout, onViewChange }) {
   const panel = document.getElementById("account-panel");
   const name = document.getElementById("account-name");
+  const options = document.getElementById("account-options");
+  const change = document.getElementById("account-change-pin");
   const form = document.getElementById("account-pin-form");
   const { currentPin, newPin, confirmPin } = form.elements;
   const save = document.getElementById("account-pin-save");
   const status = document.getElementById("account-status");
   const exit = document.getElementById("account-exit");
   const logout = document.getElementById("logout-button");
+  const choices = [change, logout];
   const controls = panel.querySelectorAll("button, input");
   let busy = false;
 
@@ -24,12 +27,24 @@ export function createAccountPanel({ getUsername, onChangePin, onLogout, onViewC
     name.textContent = getUsername();
     panel.hidden = false;
     onViewChange(true);
-    exit.focus({ preventScroll: true });
+    change.focus({ preventScroll: true });
+  }
+
+  function showPinForm(open) {
+    form.reset();
+    status.textContent = "";
+    form.hidden = !open;
+    options.hidden = open;
+    change.setAttribute("aria-expanded", String(open));
+    (open ? currentPin : change).focus({ preventScroll: true });
   }
 
   function close() {
     if (busy || panel.hidden) return;
-    form.reset();
+    if (!form.hidden) {
+      showPinForm(false);
+      return;
+    }
     status.textContent = "";
     panel.hidden = true;
     onViewChange(false);
@@ -90,9 +105,10 @@ export function createAccountPanel({ getUsername, onChangePin, onLogout, onViewC
 
   function moveFocus(direction) {
     if (busy) return;
-    const active = [...controls].indexOf(document.activeElement);
+    const visible = form.hidden ? choices : [exit, currentPin, newPin, confirmPin, save];
+    const active = visible.indexOf(document.activeElement);
     const start = active < 0 && direction < 0 ? 0 : active;
-    controls[(start + direction + controls.length) % controls.length].focus();
+    visible[(start + direction + visible.length) % visible.length].focus();
   }
 
   panel.addEventListener("keydown", (event) => {
@@ -101,6 +117,12 @@ export function createAccountPanel({ getUsername, onChangePin, onLogout, onViewC
     event.preventDefault();
     moveFocus(event.key === "ArrowUp" ? -1 : 1);
   });
+  for (const choice of choices) {
+    choice.addEventListener("focus", () => {
+      for (const option of choices) option.toggleAttribute("data-selected", option === choice);
+    });
+  }
+  change.addEventListener("click", () => { if (!busy) showPinForm(true); });
   form.addEventListener("submit", changePin);
   logout.addEventListener("click", signOut);
   exit.addEventListener("click", close);

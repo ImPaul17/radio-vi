@@ -9,7 +9,7 @@ Desde la carpeta del proyecto, ejecuta `python serve.py` y abre [Radio VI](http:
 - Cambia de emisora con ← y →, el stick izquierdo hacia los lados, L1 y R1, las flechas visibles o un gesto horizontal.
 - Arrastra hacia arriba para acceder a **Extra Radio** y una vez más para abrir **Mis emisoras**. Baja desde **Radio** para escuchar The Sniper of La Perle en **Bajo Demanda**. También puedes usar ↑ y ↓ o el stick derecho. El selector siempre muestra tres secciones.
 - En **Ajustes → Mis emisoras** puedes buscar y añadir emisoras de cualquier sección. Arrastra la selección o usa sus flechas para ordenarla y pulsa **Guardar**. El orden se guarda en tu cuenta.
-- En **Ajustes → Mi cuenta** puedes consultar el usuario activo, cambiar tu PIN y cerrar sesión. Al cambiar el PIN, la sesión actual sigue activa y las demás sesiones deben volver a identificarse.
+- En **Ajustes → Mi cuenta** puedes consultar el usuario activo y elegir **Cambiar PIN** o **Cerrar sesión**. Al cambiar el PIN, la sesión actual sigue activa y las demás sesiones deben volver a identificarse.
 - En **Extra Radio** y **Mis emisoras**, el selector recorre la sección en bucle a partir de seis emisoras. Al intentar sintonizar un hueco vacío en una sección sin bucle, el carrusel vuelve al centro y suena el efecto de sintonía.
 - Selecciona una emisora para escucharla. Las flechas y L1/R1 también reproducen el efecto de sintonía.
 - La radio arranca apagada. Pulsa **Encender**, espacio o ✕ en el mando para empezar a escuchar. Las tres secciones comparten el encendido y cada emisora conserva su posición.

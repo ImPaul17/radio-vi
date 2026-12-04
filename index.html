@@ -117,7 +117,7 @@
         <span id="effects-label">Efectos de sonido</span>
         <input type="checkbox" id="effects-enabled" aria-labelledby="effects-label" data-setting checked>
       </div>
-      <button class="settings-option" type="button" id="controller-settings"><span>Mando móvil</span></button>
+      <button class="settings-option" type="button" id="controller-settings" aria-expanded="false" aria-controls="controller-pairing"><span>Mando móvil</span></button>
       <button class="settings-option" type="button" id="my-stations-edit" aria-expanded="false" aria-controls="my-stations-dialog"><span>Mis emisoras</span></button>
       <button class="settings-option" type="button" id="account-settings" aria-expanded="false" aria-controls="account-panel"><span>Mi cuenta</span></button>
       <div class="settings-stops" role="group" aria-label="Selector de opciones">
@@ -131,7 +131,10 @@
       <button class="playback-action" type="button" id="settings-select" aria-label="Cambiar reproducción aleatoria" autofocus><img class="controller-symbol cross" src="assets/controller-cross.png" alt="" width="27" height="27" draggable="false"></button>
     </div>
     <section class="controller-pairing" id="controller-pairing" aria-labelledby="controller-pairing-title" hidden>
-      <h2 id="controller-pairing-title">Mando móvil</h2>
+      <header class="controller-pairing-heading">
+        <h2 id="controller-pairing-title">Mando móvil</h2>
+        <button class="playback-action" id="controller-back" type="button"><img class="controller-symbol" src="assets/controller-circle.png" alt="" width="27" height="27" draggable="false"> Atrás</button>
+      </header>
       <p id="controller-pairing-status" role="status"></p>
       <canvas id="controller-qr" role="img" aria-label="Código QR para vincular el móvil" hidden></canvas>
       <a id="controller-link" target="_blank" rel="noopener noreferrer" hidden>Abrir enlace del mando</a>
@@ -168,7 +171,11 @@
         <button class="playback-action" id="account-exit" type="button"><img class="controller-symbol" src="assets/controller-circle.png" alt="" width="27" height="27" draggable="false"> Atrás</button>
       </header>
       <p class="account-user">Usuario <strong id="account-name"></strong></p>
-      <form id="account-pin-form" method="post">
+      <div id="account-options" role="group" aria-label="Opciones de mi cuenta">
+        <button class="settings-option account-option" id="account-change-pin" type="button" aria-controls="account-pin-form" aria-expanded="false"><span>Cambiar PIN</span><img class="controller-symbol cross" src="assets/controller-cross.png" alt="" width="27" height="27" draggable="false"></button>
+        <button class="settings-option account-option" id="logout-button" type="button"><span>Cerrar sesión</span><img class="controller-symbol cross" src="assets/controller-cross.png" alt="" width="27" height="27" draggable="false"></button>
+      </div>
+      <form id="account-pin-form" method="post" hidden>
         <label>PIN actual
           <input name="currentPin" type="password" inputmode="numeric" autocomplete="current-password" pattern="[0-9]{6,12}" maxlength="12" required>
         </label>
@@ -182,7 +189,6 @@
         <button class="playback-action" id="account-pin-save" type="submit"><img class="controller-symbol cross" src="assets/controller-cross.png" alt="" width="27" height="27" draggable="false"> Cambiar PIN</button>
       </form>
       <p id="account-status" role="status" aria-live="polite"></p>
-      <footer><button class="playback-action" id="logout-button" type="button">Cerrar sesión</button></footer>
     </section>
     <button class="playback-action" type="button" id="settings-exit"><img class="controller-symbol" src="assets/controller-circle.png" alt="" width="27" height="27" draggable="false"> SALIR</button>
   </dialog>
