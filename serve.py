@@ -16,7 +16,7 @@ from time import monotonic
 from urllib.parse import unquote
 
 from controller_relay import ControllerRelay, RELAY_ROUTES, RelayError
-from radio_accounts import AccountStore, PIN_PATTERN, SESSION_AGE, username_key
+from radio_accounts import AccountStore, CurrentPinMismatch, PIN_PATTERN, SESSION_AGE, username_key
 
 
 AUDIO_TYPES = {".opus": "audio/ogg", ".m4a": "audio/mp4"}
@@ -26,13 +26,13 @@ MAX_CONTROLLER_BODY = 2048
 MAX_ACCOUNT_BODY = 8192
 SESSION_COOKIE = "radio_vi_session"
 HEALTH_ROUTE = "/api/health"
-ACCOUNT_ROUTES = frozenset(("/api/login", "/api/logout", "/api/stations"))
+ACCOUNT_ROUTES = frozenset(("/api/login", "/api/logout", "/api/pin", "/api/stations"))
 HOST_RELAY_ROUTES = frozenset(("/controller/session", "/controller/poll", "/controller/close"))
 
 
 def public_files(root, *, media_only=False):
     paths = {
-        "index.html", "style.css", "auth.css", "my-stations.css", "controller.html", "controller.css",
+        "index.html", "style.css", "auth.css", "my-stations.css", "account.css", "controller.html", "controller.css",
         "media/fonts/GTAArtDeco-Condensed-Bold.ttf",
         f"{MEDIA_DIRECTORY}/power.wav",
         f"{MEDIA_DIRECTORY}/tune.wav",
@@ -99,10 +99,11 @@ class LoginAttempts:
 
 
 class RadioHandler(SimpleHTTPRequestHandler):
-    def __init__(self, *args, relay, accounts, attempts, allowed_files, media_paths, **kwargs):
+    def __init__(self, *args, relay, accounts, attempts, pin_attempts, allowed_files, media_paths, **kwargs):
         self.relay = relay
         self.accounts = accounts
         self.attempts = attempts
+        self.pin_attempts = pin_attempts
         self.allowed_files = allowed_files
         self.media_paths = media_paths
         super().__init__(*args, **kwargs)
@@ -218,12 +219,31 @@ class RadioHandler(SimpleHTTPRequestHandler):
         token, profile = result
         self.send_json(HTTPStatus.OK, profile, cookie=self.session_cookie(token))
 
+    def change_pin(self, payload):
+        profile = self.require_profile()
+        current_pin, new_pin = payload.get("currentPin"), payload.get("newPin")
+        if any(not isinstance(pin, str) or not PIN_PATTERN.fullmatch(pin) for pin in (current_pin, new_pin)):
+            raise RelayError(HTTPStatus.BAD_REQUEST, "El PIN debe tener entre 6 y 12 dígitos.")
+        _, account = username_key(profile["username"])
+        if not self.pin_attempts.allow(self.login_source(), account):
+            raise RelayError(HTTPStatus.TOO_MANY_REQUESTS, "Demasiados intentos. Prueba de nuevo en unos minutos.")
+        try:
+            result = self.accounts.change_pin(self.session_token(), current_pin, new_pin)
+        except CurrentPinMismatch as error:
+            raise RelayError(HTTPStatus.FORBIDDEN, str(error)) from error
+        if result is None:
+            raise RelayError(HTTPStatus.UNAUTHORIZED, "Inicia sesión para entrar en Radio VI.")
+        token, profile = result
+        self.send_json(HTTPStatus.OK, profile, cookie=self.session_cookie(token))
+
     def handle_account(self, payload):
         if self.path == "/api/login":
             self.login(payload)
         elif self.path == "/api/logout":
             self.accounts.logout(self.session_token())
             self.send_json(HTTPStatus.OK, {}, cookie=self.session_cookie(age=0))
+        elif self.path == "/api/pin":
+            self.change_pin(payload)
         else:
             self.require_profile()
             try:
@@ -382,6 +402,7 @@ if __name__ == "__main__":
     handler = partial(
         RadioHandler, directory=root, relay=ControllerRelay(), allowed_files=allowed_files,
         media_paths=media_paths, accounts=AccountStore(args.accounts_db), attempts=LoginAttempts(),
+        pin_attempts=LoginAttempts(),
     )
     with ThreadingHTTPServer(("127.0.0.1", args.port), handler) as server:
         print(f"Radio VI en http://127.0.0.1:{server.server_port}/", flush=True)

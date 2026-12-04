@@ -47,6 +47,8 @@ export function createPlaybackBar({ onChoose, onStep, onSeek, onToggle }) {
   const list = $("playlist-entries");
   const stops = $("playlist-stops");
   const panel = $("playlist-panel");
+  const header = panel.querySelector(".playback-panel-header");
+  const mobile = document.documentElement.hasAttribute("data-mobile-radio");
   const playlistWindow = $("playlist-window");
   const playlistStick = playlistWindow.querySelector(".playlist-stick");
   const selectButton = $("playlist-select");
@@ -59,19 +61,22 @@ export function createPlaybackBar({ onChoose, onStep, onSeek, onToggle }) {
   let active = -1;
   let selected = -1;
   let firstVisible = 0;
+  let windowRows = maxVisibleRows;
   let renderedFirst = -1;
+  let renderedRows = -1;
   let lastWheelTime = -Infinity;
   let lastWheelDirection = 0;
   let scrubKey = "";
 
   function renderWindow({ rebuild = false, focus = false } = {}) {
     const hadRowFocus = list.contains(document.activeElement);
-    const visibleRows = Math.min(queue.length, maxVisibleRows);
-    if (rebuild || renderedFirst !== firstVisible) {
+    const visibleRows = Math.min(queue.length, windowRows);
+    if (rebuild || renderedFirst !== firstVisible || renderedRows !== visibleRows) {
       const tracks = queue.slice(firstVisible, firstVisible + visibleRows);
       list.replaceChildren(...tracks.map((track, row) => trackRow(track, firstVisible + row)));
       stops.replaceChildren(...tracks.map((track, row) => trackStop(track, firstVisible + row)));
       renderedFirst = firstVisible;
+      renderedRows = visibleRows;
     }
 
     for (const [row, entry] of [...list.children].entries()) {
@@ -96,10 +101,26 @@ export function createPlaybackBar({ onChoose, onStep, onSeek, onToggle }) {
     }
   }
 
+  function centerSelection() {
+    firstVisible = Math.min(Math.max(0, selected - Math.floor(windowRows / 2)), Math.max(0, queue.length - windowRows));
+  }
+
   function resetSelection(rebuild = false) {
     selected = queue.length ? Math.min(queue.length - 1, Math.max(0, active)) : -1;
-    firstVisible = Math.min(Math.max(0, selected - Math.floor(maxVisibleRows / 2)), Math.max(0, queue.length - maxVisibleRows));
+    centerSelection();
     renderWindow({ rebuild });
+  }
+
+  function fitWindow() {
+    if (!mobile || !isOpen()) return;
+    const rowHeight = list.firstElementChild?.getBoundingClientRect().height;
+    if (!rowHeight) return;
+    const available = panel.getBoundingClientRect().height - header.getBoundingClientRect().height;
+    const rows = Math.max(1, Math.min(maxVisibleRows, Math.floor(available / rowHeight)));
+    if (windowRows === rows) return;
+    windowRows = rows;
+    centerSelection();
+    renderWindow();
   }
 
   function isOpen() {
@@ -117,7 +138,7 @@ export function createPlaybackBar({ onChoose, onStep, onSeek, onToggle }) {
 
     selected = next;
     if (selected < firstVisible) firstVisible = selected;
-    if (selected >= firstVisible + maxVisibleRows) firstVisible = selected - maxVisibleRows + 1;
+    if (selected >= firstVisible + windowRows) firstVisible = selected - windowRows + 1;
     renderWindow({ focus });
     return true;
   }
@@ -168,6 +189,7 @@ export function createPlaybackBar({ onChoose, onStep, onSeek, onToggle }) {
 
   function setPlaylistOpen(open) {
     panel.hidden = !open;
+    document.body.toggleAttribute("data-playlist-open", open);
     toggle.setAttribute("aria-expanded", String(open));
   }
 
@@ -182,6 +204,7 @@ export function createPlaybackBar({ onChoose, onStep, onSeek, onToggle }) {
     if (!closed) {
       setPlaylistOpen(true);
       lastWheelTime = -Infinity;
+      fitWindow();
       resetSelection();
     }
     onToggle?.(!closed);
@@ -234,6 +257,12 @@ export function createPlaybackBar({ onChoose, onStep, onSeek, onToggle }) {
     if (scrubKey === current.positionKey) onSeek(slider.valueAsNumber);
     scrubKey = "";
   });
+
+  if (mobile) {
+    const observer = new ResizeObserver(fitWindow);
+    observer.observe(panel);
+    observer.observe(header);
+  }
 
   return { update, close, isOpen, moveSelection, playSelection };
 }

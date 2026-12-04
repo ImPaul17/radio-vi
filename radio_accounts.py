@@ -21,6 +21,10 @@ EMPTY_SALT = bytes(16)
 EMPTY_HASH = bytes(32)
 
 
+class CurrentPinMismatch(Exception):
+    pass
+
+
 def username_key(username):
     if not isinstance(username, str) or len(username) > 64:
         raise ValueError("El usuario debe tener entre 1 y 32 caracteres.")
@@ -117,6 +121,42 @@ class AccountStore:
             if not db.execute("UPDATE accounts SET salt = ?, pin_hash = ? WHERE key = ?", (salt, digest, key)).rowcount:
                 raise ValueError("No se encontró ese usuario.")
             db.execute("DELETE FROM sessions WHERE account = ?", (key,))
+
+    def change_pin(self, token, current_pin, new_pin):
+        digest = token_digest(token)
+        if digest is None:
+            return None
+        with self._connect() as db:
+            account = db.execute("""
+                SELECT accounts.key, accounts.salt, accounts.pin_hash FROM accounts
+                JOIN sessions ON sessions.account = accounts.key
+                WHERE sessions.digest = ? AND sessions.expires > ?
+            """, (digest, int(time()))).fetchone()
+        if account is None:
+            return None
+        key, salt, expected = account
+        if not compare_digest(pin_hash(current_pin, salt), expected):
+            raise CurrentPinMismatch("El PIN actual no es correcto.")
+
+        new_salt = token_bytes(16)
+        new_hash = pin_hash(new_pin, new_salt)
+        new_token = token_urlsafe(32)
+        new_digest = token_digest(new_token)
+        with self._connect() as db:
+            now = int(time())
+            # Another PIN change, session revocation or admin reset may have happened during hashing.
+            updated = db.execute("""
+                UPDATE accounts SET salt = ?, pin_hash = ? WHERE key = ? AND salt = ? AND pin_hash = ?
+                AND EXISTS (SELECT 1 FROM sessions WHERE digest = ? AND account = accounts.key AND expires > ?)
+            """, (new_salt, new_hash, key, salt, expected, digest, now))
+            if not updated.rowcount:
+                return None
+            db.execute("DELETE FROM sessions WHERE account = ?", (key,))
+            db.execute(
+                "INSERT INTO sessions (digest, account, expires) VALUES (?, ?, ?)",
+                (new_digest, key, now + SESSION_AGE),
+            )
+            return new_token, self._profile(db, new_digest, now)
 
     def login(self, key, pin):
         with self._connect() as db:

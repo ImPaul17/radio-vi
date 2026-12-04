@@ -1,0 +1,49 @@
+#account-panel[hidden] { display: none; }
+
+#account-panel {
+  display: grid;
+  gap: 14px;
+  text-transform: none;
+}
+
+#account-panel :is(header, footer) {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+
+#account-panel h2 {
+  margin: 0;
+  font-size: clamp(1.7rem, 3.5vw, 2rem);
+  line-height: 1.1;
+  letter-spacing: .03em;
+  text-transform: uppercase;
+}
+
+#account-panel :is(p, legend) { margin: 0; }
+#account-name { overflow-wrap: anywhere; }
+
+#account-pin-form, #account-pin-form label { display: grid; gap: 5px; }
+#account-pin-form { gap: 10px; }
+#account-pin-form label { text-transform: uppercase; }
+#account-pin-form input {
+  width: 100%;
+  min-width: 0;
+  padding: 6px 2px;
+  border: 0;
+  border-bottom: 1px solid #fffa;
+  border-radius: 0;
+  font: inherit;
+  font-size: max(16px, 1em);
+  color: inherit;
+  background: transparent;
+  -webkit-text-stroke: inherit;
+}
+#account-pin-form input:focus-visible { border-bottom-color: #fff; }
+#account-panel .playback-action { color: #ddd; text-transform: uppercase; }
+#account-panel .playback-action:is(:hover, :focus-visible) { color: #fff; }
+#account-panel .playback-action:focus-visible { scale: 1.06; }
+#account-pin-save { justify-self: end; }
+#account-status { min-height: 1.4em; color: #eee; }

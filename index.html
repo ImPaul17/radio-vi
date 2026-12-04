@@ -10,11 +10,17 @@
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="my-stations.css">
   <link rel="stylesheet" href="auth.css">
+  <link rel="stylesheet" href="account.css">
   <script type="module" src="js/auth.js"></script>
 </head>
 <body data-off data-loading-covers>
   <div class="scene" aria-hidden="true"><div class="scene-photo"></div><div class="scene-photo"></div></div>
   <p class="cover-loading" role="status">Cargando Radio VI…</p>
+  <dialog class="settings-dialog mobile-preview" id="mobile-preview" aria-labelledby="mobile-preview-title" aria-describedby="mobile-preview-description">
+    <h1 id="mobile-preview-title">Versión móvil en desarrollo</h1>
+    <p id="mobile-preview-description">Esta versión puede contener errores.</p>
+    <button class="playback-action" id="mobile-preview-continue" type="button" autofocus><img class="controller-symbol cross" src="assets/controller-cross.png" alt="" width="27" height="27" draggable="false"> Continuar</button>
+  </dialog>
   <section class="radio-login" id="login-panel" aria-labelledby="login-title" hidden>
     <form class="radio-login-form" id="login-form">
       <h1 id="login-title">Radio VI</h1>
@@ -28,11 +34,6 @@
       <p class="radio-login-error" id="login-error" role="alert"></p>
     </form>
   </section>
-  <div class="radio-account" id="account-controls" hidden>
-    <span id="account-name"></span>
-    <button class="radio-logout" id="logout-button" type="button">Cerrar sesión</button>
-    <p class="radio-account-status" id="account-status" role="status"></p>
-  </div>
   <section class="radio-unavailable" id="radio-unavailable" role="alert" hidden>
     <div class="radio-unavailable-copy">
       <h1>Radio no disponible</h1>
@@ -118,11 +119,13 @@
       </div>
       <button class="settings-option" type="button" id="controller-settings"><span>Mando móvil</span></button>
       <button class="settings-option" type="button" id="my-stations-edit" aria-expanded="false" aria-controls="my-stations-dialog"><span>Mis emisoras</span></button>
+      <button class="settings-option" type="button" id="account-settings" aria-expanded="false" aria-controls="account-panel"><span>Mi cuenta</span></button>
       <div class="settings-stops" role="group" aria-label="Selector de opciones">
         <button class="settings-stop" type="button" aria-label="Seleccionar reproducción aleatoria"></button>
         <button class="settings-stop" type="button" aria-label="Seleccionar efectos de sonido"></button>
         <button class="settings-stop" type="button" aria-label="Seleccionar mando móvil"></button>
         <button class="settings-stop" type="button" aria-label="Seleccionar mis emisoras"></button>
+        <button class="settings-stop" type="button" aria-label="Seleccionar mi cuenta"></button>
       </div>
       <img id="settings-guide" src="assets/right-stick.png" alt="" width="31" height="31" draggable="false">
       <button class="playback-action" type="button" id="settings-select" aria-label="Cambiar reproducción aleatoria" autofocus><img class="controller-symbol cross" src="assets/controller-cross.png" alt="" width="27" height="27" draggable="false"></button>
@@ -158,6 +161,28 @@
         <p id="my-stations-status" role="status" aria-live="polite"></p>
         <button class="playback-action" id="my-stations-save" type="button"><img class="controller-symbol cross" src="assets/controller-cross.png" alt="" width="27" height="27" draggable="false"> Guardar</button>
       </footer>
+    </section>
+    <section id="account-panel" aria-labelledby="account-title" hidden>
+      <header>
+        <h2 id="account-title">Mi cuenta</h2>
+        <button class="playback-action" id="account-exit" type="button"><img class="controller-symbol" src="assets/controller-circle.png" alt="" width="27" height="27" draggable="false"> Atrás</button>
+      </header>
+      <p class="account-user">Usuario <strong id="account-name"></strong></p>
+      <form id="account-pin-form" method="post">
+        <label>PIN actual
+          <input name="currentPin" type="password" inputmode="numeric" autocomplete="current-password" pattern="[0-9]{6,12}" maxlength="12" required>
+        </label>
+        <label>PIN nuevo
+          <input name="newPin" type="password" inputmode="numeric" autocomplete="new-password" pattern="[0-9]{6,12}" maxlength="12" aria-describedby="account-pin-rule" required>
+        </label>
+        <label>Repetir PIN nuevo
+          <input name="confirmPin" type="password" inputmode="numeric" autocomplete="new-password" pattern="[0-9]{6,12}" maxlength="12" required>
+        </label>
+        <p id="account-pin-rule">Usa entre 6 y 12 dígitos.</p>
+        <button class="playback-action" id="account-pin-save" type="submit"><img class="controller-symbol cross" src="assets/controller-cross.png" alt="" width="27" height="27" draggable="false"> Cambiar PIN</button>
+      </form>
+      <p id="account-status" role="status" aria-live="polite"></p>
+      <footer><button class="playback-action" id="logout-button" type="button">Cerrar sesión</button></footer>
     </section>
     <button class="playback-action" type="button" id="settings-exit"><img class="controller-symbol" src="assets/controller-circle.png" alt="" width="27" height="27" draggable="false"> SALIR</button>
   </dialog>

@@ -9,7 +9,7 @@
   backdrop-filter: blur(12px);
 }
 
-.radio-login[hidden], .radio-account[hidden] { display: none; }
+.radio-login[hidden], body[data-mobile-warning] .cover-loading { display: none; }
 body:has(.radio-login:not([hidden])) :is(.selector, .playback-dock) { visibility: hidden; }
 
 .radio-login-form {
@@ -20,7 +20,7 @@ body:has(.radio-login:not([hidden])) :is(.selector, .playback-dock) { visibility
   padding: 16px;
 }
 
-.radio-login, .radio-account {
+.radio-login {
   -webkit-text-stroke: 2px #000;
   paint-order: stroke fill;
 }
@@ -50,7 +50,7 @@ body:has(.radio-login:not([hidden])) :is(.selector, .playback-dock) { visibility
 
 .radio-login-field input:focus-visible { outline: none; border-bottom-color: #fff; }
 
-.radio-login-submit, .radio-logout {
+.radio-login-submit {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -62,29 +62,18 @@ body:has(.radio-login:not([hidden])) :is(.selector, .playback-dock) { visibility
 
 .radio-login-submit { margin-top: 6px; text-transform: uppercase; }
 .radio-login-submit:enabled:active .controller-symbol { transform: var(--button-pressed); }
-:is(.radio-login-submit, .radio-logout):is(:hover, :focus-visible) { color: #fff; }
-:is(.radio-login-submit, .radio-logout):focus-visible { outline: none; scale: 1.06; }
-.radio-login-submit:disabled, .radio-logout:disabled { opacity: .6; cursor: default; }
+.radio-login-submit:is(:hover, :focus-visible) { color: #fff; }
+.radio-login-submit:focus-visible { outline: none; scale: 1.06; }
+.radio-login-submit:disabled { opacity: .6; cursor: default; }
 .radio-login-error { min-height: 1.25em; margin: 0; text-align: center; }
 
-.radio-account {
-  position: fixed;
-  right: max(18px, env(safe-area-inset-right));
-  top: max(8px, env(safe-area-inset-top));
-  z-index: 4;
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  font-size: 15px;
+.mobile-preview {
+  text-align: center;
 }
-
-.radio-account #account-name { opacity: .72; }
-.radio-logout { min-height: 28px; text-transform: uppercase; }
-.radio-account-status { margin: 0; }
-.radio-account-status:empty { display: none; }
-
-@media (max-width: 720px) {
-  .radio-account { top: max(1px, env(safe-area-inset-top)); right: 12px; }
-  .radio-account .radio-logout { min-height: 20px; font-size: 13px; }
-  .radio-account #account-name { display: none; }
+.mobile-preview h1 {
+  margin: 0;
+  font-size: clamp(1.7rem, 6vw, 2.45rem);
+  line-height: 1.1;
 }
+.mobile-preview p { margin: 9px 0 15px; font-size: 1.08rem; text-transform: none; }
+.mobile-preview .playback-action { margin-inline: auto; }

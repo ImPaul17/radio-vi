@@ -10,7 +10,7 @@ function readPreferences() {
   }
 }
 
-export function createSettingsControl({ onOpen, onClose, onMove, onSelect, onShuffleChange, onEffectsChange, onController, onEditStations, onBack }) {
+export function createSettingsControl({ onOpen, onClose, onMove, onSelect, onShuffleChange, onEffectsChange, onController, onEditStations, onAccount, onBack }) {
   const toggle = document.getElementById("settings-toggle");
   const dialog = document.getElementById("settings-dialog");
   const options = document.getElementById("settings-options");
@@ -23,9 +23,11 @@ export function createSettingsControl({ onOpen, onClose, onMove, onSelect, onShu
     { key: "effects", input: document.getElementById("effects-enabled"), onChange: onEffectsChange },
   ];
   const stations = document.getElementById("my-stations-edit");
+  const account = document.getElementById("account-settings");
   const links = new Map([
     [document.getElementById("controller-settings"), { label: "Abrir mando móvil", open: onController }],
     [stations, { label: "Editar mis emisoras", open: onEditStations }],
+    [account, { label: "Abrir mi cuenta", open: onAccount }],
   ]);
   const choices = [...toggles.map(({ input }) => input), ...links.keys()];
   const preferences = readPreferences();
@@ -113,10 +115,10 @@ export function createSettingsControl({ onOpen, onClose, onMove, onSelect, onShu
     if (!onBack()) dialog.close();
   }
 
-  function showStationEditor(open) {
-    dialog.toggleAttribute("data-stations-editor", open);
-    dialog.setAttribute("aria-label", open ? "Mis emisoras" : "Ajustes");
-    stations.setAttribute("aria-expanded", String(open));
+  function showSubview(open, button, title) {
+    dialog.toggleAttribute("data-stations-editor", open && button === stations);
+    dialog.setAttribute("aria-label", open ? title : "Ajustes");
+    button.setAttribute("aria-expanded", String(open));
     options.hidden = exit.hidden = open;
     if (!open) selectButton.focus({ preventScroll: true });
   }
@@ -137,6 +139,7 @@ export function createSettingsControl({ onOpen, onClose, onMove, onSelect, onShu
     back,
     confirm,
     moveSelection,
-    showStationEditor,
+    showStationEditor: (open) => showSubview(open, stations, "Mis emisoras"),
+    showAccount: (open) => showSubview(open, account, "Mi cuenta"),
   };
 }

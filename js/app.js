@@ -7,7 +7,8 @@ import { createVolumeControl } from "./volume.js";
 import { createSettingsControl } from "./settings.js";
 import { createControllerPairing } from "./controller-pairing.js";
 import { radioFontReady } from "./radio-font.js";
-import { session, saveStations } from "./auth.js";
+import { session, changePin, logout, saveStations } from "./auth.js";
+import { createAccountPanel } from "./account.js";
 import { createMyStationsEditor } from "./my-stations.js";
 
 const $ = (id) => document.getElementById(id);
@@ -121,9 +122,11 @@ const settingsControl = createSettingsControl({
   onShuffleChange: player.setShuffle,
   onController: controllerPairing.open,
   onEditStations: () => myStationsEditor.open(),
+  onAccount: () => accountPanel.open(),
   onBack() {
-    if (myStationsEditor.isOpen()) {
-      myStationsEditor.close();
+    const subview = activeSettingsSubview();
+    if (subview) {
+      subview.close();
       return true;
     }
     return controllerPairing.closeView();
@@ -133,6 +136,16 @@ const settingsControl = createSettingsControl({
       effect.muted = !enabled;
       if (effect.muted) effect.pause();
     }
+  },
+});
+
+const accountPanel = createAccountPanel({
+  getUsername: () => session.username,
+  onChangePin: changePin,
+  onLogout: logout,
+  onViewChange(open) {
+    settingsControl.showAccount(open);
+    playPowerSound();
   },
 });
 
@@ -155,6 +168,12 @@ const myStationsEditor = createMyStationsEditor({
     render();
   },
 });
+
+function activeSettingsSubview() {
+  if (accountPanel.isOpen()) return accountPanel;
+  if (myStationsEditor.isOpen()) return myStationsEditor;
+  return null;
+}
 
 function personalShelf(ids) {
   return [...new Set(ids)].map((id) => catalogById.get(id)).filter(Boolean);
@@ -486,6 +505,7 @@ wireControls({
   getRemoteGamepad: controllerPairing.nextGamepad,
   subscribeRemoteGamepad: controllerPairing.subscribeGamepad,
   getContext() {
+    if (accountPanel.isOpen()) return "account";
     if (myStationsEditor.isOpen()) return "my-stations";
     if (settingsControl.isOpen() && controllerPairing.isOpen()) return "controller-pairing";
     if (settingsControl.isOpen()) return "settings";
@@ -496,11 +516,12 @@ wireControls({
     const navigation = navigationActions[action];
     const rightStickVertical = action === "modeUp" ? -1 : action === "modeDown" ? 1 : 0;
     const menuDirection = navigation?.playlist ?? rightStickVertical;
-    if (myStationsEditor.isOpen()) {
+    const subview = activeSettingsSubview();
+    if (subview) {
       if (source === "keyboard") return false;
-      if (action === "exitMenu" || action === "toggleSettings") myStationsEditor.close();
-      else if (menuDirection) myStationsEditor.moveFocus(menuDirection);
-      else if (action === "confirm" || action === "cross") myStationsEditor.activateFocus();
+      if (action === "exitMenu" || action === "toggleSettings") subview.close();
+      else if (menuDirection) subview.moveFocus(menuDirection);
+      else if (action === "confirm" || action === "cross") subview.activateFocus();
       return true;
     }
     if (settingsControl.isOpen()) {

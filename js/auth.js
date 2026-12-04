@@ -4,8 +4,11 @@ const login = document.getElementById("login-panel");
 const form = document.getElementById("login-form");
 const errorText = document.getElementById("login-error");
 const submit = document.getElementById("login-submit");
-const account = document.getElementById("account-controls");
-const signOut = document.getElementById("logout-button");
+const mobileNoticeKey = "radio-vi-mobile-notice";
+const mobileDevice = navigator.userAgentData?.mobile === true || /iPhone|iPod|Android.*Mobile/i.test(navigator.userAgent) || (
+  matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) <= 650
+);
+document.documentElement.toggleAttribute("data-mobile-radio", mobileDevice);
 
 async function request(path, data) {
   const options = { cache: "no-store", signal: AbortSignal.timeout(7000) };
@@ -30,6 +33,48 @@ export async function saveStations(stations) {
   } catch (error) {
     if (error.status === 401) location.reload();
     throw error;
+  }
+}
+
+export async function changePin(currentPin, newPin) {
+  try {
+    session = await request("pin", { currentPin, newPin });
+  } catch (error) {
+    if (error.status === 401) location.reload();
+    throw error;
+  }
+}
+
+export async function logout() {
+  try {
+    await request("logout", {});
+  } catch (error) {
+    if (error.status !== 401) throw error;
+  }
+  location.reload();
+}
+
+async function showMobileNotice() {
+  if (!mobileDevice) return;
+  try {
+    if (sessionStorage.getItem(mobileNoticeKey)) return;
+  } catch {
+    // The notice can still be dismissed when browser storage is unavailable.
+  }
+  const notice = document.getElementById("mobile-preview");
+  const button = document.getElementById("mobile-preview-continue");
+  document.body.setAttribute("data-mobile-warning", "");
+  void import("./radio-font.js");
+  await new Promise((resolve) => {
+    notice.addEventListener("close", resolve, { once: true });
+    button.addEventListener("click", () => notice.close(), { once: true });
+    notice.showModal();
+  });
+  document.body.removeAttribute("data-mobile-warning");
+  try {
+    sessionStorage.setItem(mobileNoticeKey, "seen");
+  } catch {
+    // Continue into Radio VI without persisting the acknowledgement.
   }
 }
 
@@ -67,9 +112,7 @@ async function enter(accountSession) {
   login.hidden = true;
   form.reset();
   document.body.setAttribute("data-loading-covers", "");
-  document.getElementById("account-name").textContent = session.username;
   await import("./app.js");
-  account.hidden = false;
 }
 
 async function confirmSession() {
@@ -105,20 +148,6 @@ form.addEventListener("submit", async (event) => {
   }
 });
 
-signOut.addEventListener("click", async () => {
-  signOut.disabled = true;
-  try {
-    await request("logout", {});
-    location.reload();
-  } catch (error) {
-    if (error.status === 401) location.reload();
-    else {
-      document.getElementById("account-status").textContent = "No se pudo cerrar la sesión.";
-      signOut.disabled = false;
-    }
-  }
-});
-
 async function start() {
   showBackground();
   const configured = document.querySelector('meta[name="radio-media-url"]').content.trim();
@@ -136,6 +165,7 @@ async function start() {
       return;
     }
   }
+  await showMobileNotice();
   try {
     await enter(await request("session"));
   } catch (error) {
