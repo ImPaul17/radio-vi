@@ -59,4 +59,9 @@ export const extraRadioShelf = [{
   name: "Palmeo FM",
   monogram: "PF",
   cover: "assets/covers/29-palmeo-fm.webp",
+}, {
+  id: "hybrid-2000",
+  name: "Hybrid.2000",
+  monogram: "H2",
+  cover: "assets/covers/30-hybrid-2000.webp",
 }];
