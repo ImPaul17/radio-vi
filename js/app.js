@@ -7,11 +7,20 @@ import { createVolumeControl } from "./volume.js";
 import { createSettingsControl } from "./settings.js";
 import { createControllerPairing } from "./controller-pairing.js";
 import { radioFontReady } from "./radio-font.js";
+import { session, saveStations } from "./auth.js";
+import { createMyStationsEditor } from "./my-stations.js";
 
 const $ = (id) => document.getElementById(id);
-const shelves = { extra: extraRadioShelf, radio: radioShelf, demand: demandShelf };
+const allStations = [
+  ...extraRadioShelf.map((station) => ({ ...station, section: "Extra Radio" })),
+  ...radioShelf.map((station) => ({ ...station, section: "Radio" })),
+  ...demandShelf.map((station) => ({ ...station, section: "Bajo Demanda" })),
+];
+const catalogById = new Map(allStations.map((station) => [station.id, station]));
+const shelves = { my: personalShelf(session.stations), extra: extraRadioShelf, radio: radioShelf, demand: demandShelf };
 const modes = Object.keys(shelves);
-const positions = { extra: 0, radio: 0, demand: 0 };
+const positions = { my: 0, extra: 0, radio: 0, demand: 0 };
+const emptyPersonalShelf = { id: "my-stations-empty", name: "Mis emisoras" };
 const cardOffsets = [-2, -1, 0, 1, 2];
 const photos = ["coast", "marsh", "city", "harbor", "road", "club"];
 const scenes = [...document.querySelectorAll(".scene-photo")];
@@ -23,6 +32,8 @@ const coverImages = new Map();
 const maxCoverWait = 6000;
 const dial = $("dial");
 const modeControl = $("mode-control");
+const modeButtons = new Map(modes.map((section) => [section, $(`${section}-mode`)]));
+const editStations = $("my-stations-edit");
 const stationAudio = $("station-audio");
 const tuneAudio = $("tune-audio");
 const powerAudio = $("power-audio");
@@ -68,7 +79,8 @@ const playbackBar = createPlaybackBar({
     playPowerSound();
   },
   onSeek(seconds) {
-    if (!radioOff) player.seek(currentStation().id, seconds);
+    const station = currentStation();
+    if (!radioOff && station) player.seek(station.id, seconds);
   },
 });
 
@@ -118,6 +130,31 @@ const settingsControl = createSettingsControl({
   },
 });
 
+const myStationsEditor = createMyStationsEditor({
+  stations: allStations,
+  getSelected: () => shelves.my.map(({ id }) => id),
+  onOpen() {
+    playbackBar.close();
+    volumeControl.close();
+    playPowerSound();
+  },
+  async onSave(ids) {
+    const selected = shelves.my[positions.my]?.id;
+    shelves.my = personalShelf(await saveStations(ids));
+    const newIndex = shelves.my.findIndex(({ id }) => id === selected);
+    positions.my = newIndex >= 0 ? newIndex : Math.max(0, Math.min(positions.my, shelves.my.length - 1));
+    if (mode === "my" && selected !== currentStation()?.id) {
+      nowPlaying = undefined;
+      if (!radioOff) playSelectedStation();
+    }
+    render();
+  },
+});
+
+function personalShelf(ids) {
+  return [...new Set(ids)].map((id) => catalogById.get(id)).filter(Boolean);
+}
+
 function currentShelf() {
   return shelves[mode];
 }
@@ -127,18 +164,22 @@ function currentStation() {
 }
 
 function playSelectedStation() {
-  player.playStation(currentStation().id);
+  const station = currentStation();
+  if (station) player.playStation(station.id);
+  else player.pause();
 }
 
 function playFromBar(action) {
+  const station = currentStation();
+  if (!station) return;
   const wasOff = radioOff;
   radioOff = false;
-  action(currentStation().id);
+  action(station.id);
   if (wasOff) render();
 }
 
 function renderPlayback() {
-  const station = currentStation();
+  const station = currentStation() ?? emptyPersonalShelf;
   playbackBar.update({ station, state: player.getPlayback(station.id), off: radioOff });
 }
 
@@ -177,10 +218,9 @@ async function loadCover(station) {
 }
 
 async function preloadCovers() {
-  const stations = Object.values(shelves).flat().filter(({ cover }) => cover);
   let timeout;
   await Promise.race([
-    Promise.all(stations.map(loadCover)),
+    Promise.all(allStations.map(loadCover)),
     new Promise((resolve) => { timeout = setTimeout(resolve, maxCoverWait); }),
   ]);
   clearTimeout(timeout);
@@ -232,7 +272,10 @@ function renderCards(direction) {
     return station ? stationCard(station, index, offset === 0) : emptyStationCard(offset);
   });
   cards.replaceChildren(...visible);
-  if (focusWasInCards) visible[Math.floor(visible.length / 2)].focus({ preventScroll: true });
+  if (focusWasInCards) {
+    const target = currentStation() ? visible[Math.floor(visible.length / 2)] : editStations;
+    target.focus({ preventScroll: true });
+  }
 
   if (!direction || reducedMotion.matches) return;
   for (const card of visible) {
@@ -250,28 +293,45 @@ function renderCards(direction) {
 function renderInfo() {
   const station = currentStation();
   const artist = $("station-artist");
-  $("station-name").textContent = station.name;
-  $("station-track").textContent = radioOff ? "Apagada" : nowPlaying?.title ?? station.track ?? "";
-  artist.textContent = radioOff ? "" : nowPlaying?.artist ?? station.artist ?? "";
-  artist.title = !radioOff && nowPlaying?.writers ? `Composición · ${nowPlaying.writers}` : "";
+  $("station-name").textContent = station?.name ?? emptyPersonalShelf.name;
+  $("station-track").textContent = station ? (radioOff ? "Apagada" : nowPlaying?.title ?? station.track ?? "") : "Tu selección está vacía";
+  artist.textContent = !station || radioOff ? "" : nowPlaying?.artist ?? station.artist ?? "";
+  artist.title = station && !radioOff && nowPlaying?.writers ? `Composición · ${nowPlaying.writers}` : "";
+}
+
+function renderModeGuide() {
+  const visible = mode === "my" ? modes.slice(0, 3) : modes.slice(1);
+  const focused = document.activeElement;
+  modeControl.style.setProperty("--guide-index", visible.indexOf(mode));
+  for (const [section, button] of modeButtons) {
+    const wasHidden = button.hidden;
+    button.hidden = !visible.includes(section);
+    button.setAttribute("aria-pressed", String(mode === section));
+    if (wasHidden && !button.hidden && !reducedMotion.matches) {
+      button.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 185 });
+    }
+  }
+  if (modeControl.contains(focused) && focused.hidden) modeButtons.get(mode).focus({ preventScroll: true });
 }
 
 function render(direction = 0) {
   const canTune = currentShelf().length > 1;
   const station = currentStation();
-  modeControl.style.setProperty("--guide-index", modes.indexOf(mode));
-  for (const section of modes) $(`${section}-mode`).setAttribute("aria-pressed", String(mode === section));
+  renderModeGuide();
+  editStations.hidden = mode !== "my";
+  editStations.textContent = station ? "Editar emisoras" : "Añadir emisoras";
   renderInfo();
   $("power-label").textContent = radioOff ? "Encender" : "Apagar";
+  $("power").disabled = !station && radioOff;
   document.body.dataset.radioMode = mode;
   document.body.toggleAttribute("data-off", radioOff);
   dial.disabled = !canTune;
   dial.max = canTune ? currentShelf().length : cardOffsets.length;
   dial.value = canTune ? positions[mode] + 1 : cardOffsets.indexOf(0) + 1;
-  dial.setAttribute("aria-valuetext", canTune ? station.name + ", " + dial.value + " de " + dial.max : station.name);
+  dial.setAttribute("aria-valuetext", canTune ? station.name + ", " + dial.value + " de " + dial.max : station?.name ?? emptyPersonalShelf.name);
   renderCards(direction);
   renderPlayback();
-  if (station.scene != null) changeScene(station);
+  if (station?.scene != null) changeScene(station);
 }
 
 function select(index, direction = Math.sign(index - positions[mode])) {
@@ -311,11 +371,14 @@ function rejectTuning(direction) {
 
 function setMode(nextMode) {
   if (mode === nextMode) return;
+  const previousStation = currentStation()?.id;
   const direction = modes.indexOf(nextMode) - modes.indexOf(mode);
   mode = nextMode;
-  nowPlaying = undefined;
-  if (radioOff) player.pause();
-  else playSelectedStation();
+  if (currentStation()?.id !== previousStation) {
+    nowPlaying = undefined;
+    if (radioOff) player.pause();
+    else playSelectedStation();
+  }
   player.playTune();
   render(Math.sign(direction));
 }
@@ -339,6 +402,7 @@ function exitMenu() {
 }
 
 function togglePower() {
+  if (radioOff && !currentStation()) return;
   radioOff = !radioOff;
   if (radioOff) player.pause();
   else playSelectedStation();
@@ -374,9 +438,19 @@ bindSwipe(modeControl, (x, y) => {
   modeControl.classList.add("dragging");
 });
 
+let lastModeWheel = -Infinity;
+modeControl.addEventListener("wheel", (event) => {
+  if (!event.deltaY || Math.abs(event.deltaX) > Math.abs(event.deltaY) || event.ctrlKey) return;
+  event.preventDefault();
+  const now = performance.now();
+  if (now - lastModeWheel < 180) return;
+  lastModeWheel = now;
+  moveMode(Math.sign(event.deltaY));
+}, { passive: false });
+
 for (const id of ["previous", "shoulder-left"]) $(id).addEventListener("click", () => step(-1));
 for (const id of ["next", "shoulder-right"]) $(id).addEventListener("click", () => step(1));
-for (const section of modes) $(`${section}-mode`).addEventListener("click", () => setMode(section));
+for (const [section, button] of modeButtons) button.addEventListener("click", () => setMode(section));
 $("power").addEventListener("click", togglePower);
 $("menu-exit").addEventListener("click", exitMenu);
 dial.addEventListener("input", () => select(dial.valueAsNumber - 1));
@@ -409,6 +483,7 @@ wireControls({
   getRemoteGamepad: controllerPairing.nextGamepad,
   subscribeRemoteGamepad: controllerPairing.subscribeGamepad,
   getContext() {
+    if (myStationsEditor.isOpen()) return "my-stations";
     if (settingsControl.isOpen() && controllerPairing.isOpen()) return "controller-pairing";
     if (settingsControl.isOpen()) return "settings";
     if (volumeControl.isOpen()) return volumeControl.isAdjusting() ? "volume-adjust" : "volume";
@@ -416,6 +491,14 @@ wireControls({
   },
   onAction(action, source) {
     const navigation = navigationActions[action];
+    if (source === "keyboard" && action === "cross" && document.activeElement === editStations) return false;
+    if (myStationsEditor.isOpen()) {
+      if (source === "keyboard") return false;
+      if (action === "exitMenu" || action === "toggleSettings") myStationsEditor.close();
+      else if (navigation) myStationsEditor.moveFocus(navigation.playlist);
+      else if (action === "confirm" || action === "cross") myStationsEditor.activateFocus();
+      return true;
+    }
     if (settingsControl.isOpen()) {
       if (controllerPairing.isOpen()) {
         if (action === "exitMenu" || action === "toggleSettings") settingsControl.back();
@@ -455,6 +538,10 @@ wireControls({
         playbackBar.playSelection();
         return true;
       }
+    }
+    if (mode === "my" && !currentStation() && (action === "cross" || action === "confirm")) {
+      myStationsEditor.open();
+      return true;
     }
     const radioAction = navigation?.radio ?? (action === "cross" ? "togglePower" : action);
     const run = radioActions[radioAction];

@@ -8,11 +8,31 @@
   <title>Radio VI</title>
   <link rel="stylesheet" href="assets/fonts/fonts.css">
   <link rel="stylesheet" href="style.css">
-  <script type="module" src="js/app.js"></script>
+  <link rel="stylesheet" href="my-stations.css">
+  <link rel="stylesheet" href="auth.css">
+  <script type="module" src="js/auth.js"></script>
 </head>
 <body data-off data-loading-covers>
   <div class="scene" aria-hidden="true"><div class="scene-photo"></div><div class="scene-photo"></div></div>
   <p class="cover-loading" role="status">Cargando Radio VI…</p>
+  <section class="radio-login" id="login-panel" aria-labelledby="login-title" hidden>
+    <form class="radio-login-form" id="login-form">
+      <h1 id="login-title">Radio VI</h1>
+      <label class="radio-login-field">Usuario
+        <input name="username" type="text" autocomplete="username" autocapitalize="none" maxlength="32" required>
+      </label>
+      <label class="radio-login-field">PIN
+        <input name="pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="12" required>
+      </label>
+      <button class="radio-login-submit" id="login-submit" type="submit"><img class="controller-symbol" src="assets/controller-cross.png" alt="" width="25" height="25"> Entrar</button>
+      <p class="radio-login-error" id="login-error" role="alert"></p>
+    </form>
+  </section>
+  <div class="radio-account" id="account-controls" hidden>
+    <span id="account-name"></span>
+    <button class="radio-logout" id="logout-button" type="button">Cerrar sesión</button>
+    <p class="radio-account-status" id="account-status" role="status"></p>
+  </div>
   <section class="radio-unavailable" id="radio-unavailable" role="alert" hidden>
     <div class="radio-unavailable-copy">
       <h1>Radio no disponible</h1>
@@ -22,6 +42,7 @@
   </section>
   <main class="selector" aria-label="Selector de Radio VI" inert>
     <div class="mode-control" id="mode-control" role="group" aria-label="Modo de escucha. Desliza hacia arriba o abajo para cambiar de sección">
+      <button type="button" id="my-mode" class="mode" aria-pressed="false" hidden><span class="mode-label">Mis emisoras</span></button>
       <button type="button" id="extra-mode" class="mode" aria-pressed="false"><span class="mode-label">Extra Radio</span></button>
       <button type="button" id="radio-mode" class="mode" aria-pressed="true"><span class="mode-label">Radio</span></button>
       <button type="button" id="demand-mode" class="mode" aria-pressed="false"><span class="mode-label">Bajo Demanda</span></button>
@@ -44,6 +65,7 @@
         <p class="track" id="station-track">Apagada</p>
         <p class="artist" id="station-artist"></p>
       </div>
+      <button class="playback-action" id="my-stations-edit" type="button" aria-haspopup="dialog" aria-controls="my-stations-dialog" hidden>Editar emisoras</button>
     </section>
 
     <button class="power" id="power" type="button" aria-keyshortcuts="Space"><img class="controller-symbol cross" src="assets/controller-cross.png" alt="" width="27" height="27" draggable="false"><span id="power-label">Encender</span></button>
@@ -85,6 +107,30 @@
       </div>
     </div>
   </section>
+  <dialog class="station-library" id="my-stations-dialog" aria-labelledby="my-stations-title">
+    <header class="station-library-heading">
+      <h2 id="my-stations-title">Mis emisoras</h2>
+      <button class="playback-action" id="my-stations-exit" type="button"><img class="controller-symbol" src="assets/controller-circle.png" alt="" width="27" height="27" draggable="false"> Salir</button>
+    </header>
+    <div class="station-library-columns">
+      <section class="station-library-column" aria-labelledby="my-stations-order-label">
+        <h3 id="my-stations-order-label">Mi selección</h3>
+        <p class="station-library-hint" id="my-stations-order-help">Arrastra o usa las flechas para cambiar el orden.</p>
+        <ol class="station-editor-list" id="my-stations-order" aria-describedby="my-stations-order-help"></ol>
+        <p class="station-editor-empty" id="my-stations-order-empty">Tu selección está vacía.</p>
+      </section>
+      <section class="station-library-column" aria-labelledby="my-stations-find-label">
+        <label id="my-stations-find-label" for="my-stations-find">Buscar emisoras</label>
+        <input type="search" id="my-stations-find" placeholder="Nombre o sección" autocomplete="off" autofocus>
+        <ul class="station-editor-list" id="my-stations-results" aria-labelledby="my-stations-find-label"></ul>
+        <p class="station-editor-empty" id="my-stations-results-empty" hidden>Sin emisoras disponibles.</p>
+      </section>
+    </div>
+    <footer class="station-library-footer">
+      <p id="my-stations-status" role="status" aria-live="polite"></p>
+      <button class="playback-action" id="my-stations-save" type="button"><img class="controller-symbol cross" src="assets/controller-cross.png" alt="" width="27" height="27" draggable="false"> Guardar</button>
+    </footer>
+  </dialog>
   <dialog class="settings-dialog" id="settings-dialog" aria-label="Ajustes">
     <div class="settings-options" id="settings-options">
       <div class="settings-option">

@@ -4,6 +4,7 @@ const heartbeatInterval = 1200;
 const phoneSessionKey = "radio-vi-controller";
 const roomPattern = /^[\w-]{16}$/;
 const tokenPattern = /^[\w-]{32}$/;
+const hostRoutes = new Set(["session", "poll", "close"]);
 
 function neutralFrame() {
   return { buttons: Array(buttonsCount).fill(false), axes: Array(axesCount).fill(0) };
@@ -34,7 +35,8 @@ async function send(base, path, body, { signal, timeout = 12000, keepalive = fal
   try {
     const response = await fetch(new URL(`controller/${path}`, base), {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
-      cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer", keepalive,
+      cache: "no-store", credentials: hostRoutes.has(path) ? "same-origin" : "omit",
+      referrerPolicy: "no-referrer", keepalive,
       signal: controller.signal,
     });
     if (!response.ok) {
@@ -50,7 +52,7 @@ async function send(base, path, body, { signal, timeout = 12000, keepalive = fal
 }
 
 function invalidSession(error) {
-  return [400, 403, 404, 409, 410].includes(error.status);
+  return [400, 401, 403, 404, 409, 410].includes(error.status);
 }
 
 function notifyChanges(onStatus) {

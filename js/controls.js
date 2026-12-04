@@ -120,7 +120,7 @@ export function wireControls({ onAction, getContext, isActive = () => true, onGa
     }
 
     if (target?.closest?.("#song-progress")) return;
-    if (action === "cross" && target?.closest?.("[data-playback-controls] button, #settings-dialog button, [data-setting]")) return;
+    if (action === "cross" && target?.closest?.("[data-playback-controls] button, #settings-dialog button, [data-setting], #logout-button")) return;
     if (action === "confirm" && target?.closest?.("button, a[href]")) return;
     if (onAction(action, "keyboard")) event.preventDefault();
   }

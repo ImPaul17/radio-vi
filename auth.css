@@ -1,0 +1,83 @@
+.radio-login {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: clamp(16px, 5vw, 48px);
+  overflow: auto;
+  color: #fff;
+  backdrop-filter: blur(7px);
+  background: #17101a45;
+}
+
+.radio-login[hidden], .radio-account[hidden] { display: none; }
+body:has(.radio-login:not([hidden])) :is(.selector, .playback-dock) { visibility: hidden; }
+
+.radio-login-form {
+  display: grid;
+  justify-items: stretch;
+  gap: 12px;
+  width: min(100%, 340px);
+  padding: 23px 24px 16px;
+  border: 1px solid #fff3;
+  background: #211724b8;
+  box-shadow: 0 16px 38px #0005;
+}
+
+.radio-login-form h1 {
+  margin: 0 0 8px;
+  font-size: clamp(1.9rem, 6vw, 2.45rem);
+  text-align: center;
+  letter-spacing: .04em;
+}
+
+.radio-login-field { display: grid; gap: 4px; }
+
+.radio-login-field input {
+  width: 100%;
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid #fff8;
+  border-radius: 0;
+  font: inherit;
+  font-size: max(16px, 1em);
+  color: #fff;
+  background: #100e1599;
+}
+
+.radio-login-submit, .radio-logout {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 36px;
+  color: #fff;
+  cursor: pointer;
+}
+
+.radio-login-submit { margin-top: 6px; border: 1px solid #fff8; background: #ffffff19; }
+.radio-login-submit:hover { background: #ffffff2c; }
+.radio-login-submit:disabled, .radio-logout:disabled { opacity: .6; cursor: default; }
+.radio-login-error { min-height: 1.25em; margin: 0; color: #ffd1de; text-align: center; }
+
+.radio-account {
+  position: fixed;
+  right: max(18px, env(safe-area-inset-right));
+  top: max(8px, env(safe-area-inset-top));
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 15px;
+}
+
+.radio-account #account-name { opacity: .72; }
+.radio-logout { min-height: 28px; text-transform: uppercase; }
+.radio-account-status { margin: 0; color: #ffd1de; }
+.radio-account-status:empty { display: none; }
+
+@media (max-width: 720px) {
+  .radio-account { top: max(1px, env(safe-area-inset-top)); right: 12px; }
+  .radio-account .radio-logout { min-height: 20px; font-size: 13px; }
+  .radio-account #account-name { display: none; }
+}

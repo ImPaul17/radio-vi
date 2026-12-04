@@ -7,7 +7,8 @@ Selector web con 24 emisoras en **Radio**, The Sniper of La Perle en **Bajo Dema
 Desde la carpeta del proyecto, ejecuta `python serve.py` y abre [Radio VI](http://127.0.0.1:4174/). El servidor permite que el navegador lea por tramos las emisiones largas y retome la reproducción donde la dejaste.
 
 - Cambia de emisora con ← y →, el stick izquierdo hacia los lados, L1 y R1, las flechas visibles o un gesto horizontal.
-- Arrastra hacia arriba para acceder a **Extra Radio** y hacia abajo para escuchar The Sniper of La Perle en **Bajo Demanda**. También puedes elegir la sección con un clic, con ↑ y ↓ o con el stick derecho.
+- Arrastra hacia arriba para acceder a **Extra Radio** y una vez más para abrir **Mis emisoras**. Baja desde **Radio** para escuchar The Sniper of La Perle en **Bajo Demanda**. También puedes usar ↑ y ↓ o el stick derecho. El selector siempre muestra tres secciones.
+- En **Mis emisoras**, pulsa **Editar emisoras** para buscar y añadir emisoras de cualquier sección. Arrastra la selección o usa sus flechas para ordenarla y pulsa **Guardar**. El orden se guarda en tu cuenta.
 - En **Extra Radio** puedes cambiar entre las cinco emisoras. Al intentar sintonizar un hueco vacío en **Extra Radio** o **Bajo Demanda**, el carrusel vuelve al centro y suena el efecto de sintonía.
 - Selecciona una emisora para escucharla. Las flechas y L1/R1 también reproducen el efecto de sintonía.
 - La radio arranca apagada. Pulsa **Encender**, espacio o ✕ en el mando para empezar a escuchar. Las tres secciones comparten el encendido y cada emisora conserva su posición.
@@ -24,13 +25,15 @@ El reproductor carga `media/radio-local/manifest.json`. Reproduce las emisiones 
 
 La reproducción usa los archivos locales del juego. Las descripciones de GTA 6 Radio y los [créditos oficiales](https://www.rockstargames.com/VI/credits) sirven para identificar canciones e intérpretes. En las emisiones continuas el título cambia al llegar a una marca del audio local. Los capítulos pendientes de identificar se muestran por número. Cuando hay créditos de composición, se pueden consultar al pasar el puntero sobre el nombre del intérprete.
 
-## Publicar la interfaz y servir el audio
+## Acceso privado y servidor
 
-GitHub Pages publica el HTML, CSS, JavaScript y los archivos de `assets/`, incluidas las portadas optimizadas en WebP. La web precarga esas portadas antes de mostrar el selector. El servidor del PC entrega los audios, el manifiesto y la fuente de `media/` desde el origen HTTPS indicado en la variable `RADIO_MEDIA_URL`. Ese mismo servidor comunica la pestaña de Radio VI con el móvil emparejado.
+[GitHub Pages](https://impaul17.github.io/radio-vi/) comprueba el estado del servidor y abre la radio en el origen HTTPS indicado en `RADIO_MEDIA_URL`. El servidor del PC aloja la interfaz privada y exige una sesión para leer el catálogo y reproducir los audios. También conecta la pestaña de Radio VI con el móvil emparejado.
 
-En Windows, abre **Lanzar Radio VI.py** desde la carpeta del proyecto. También puedes ejecutarlo con `python "Lanzar Radio VI.py"`. El lanzador inicia el servidor local y el túnel de Cloudflare. Si cambia la dirección del túnel, usa la sesión de Git para actualizar `RADIO_MEDIA_URL` y publicar la nueva configuración en GitHub Pages. La web muestra **Radio no disponible** si el catálogo o los audios no responden al entrar.
+En Windows, abre **Radio VI.exe** desde `dist/`. Pulsa **Usuarios**, escribe el nombre y un PIN de 6 a 12 dígitos, y pulsa **Crear usuario**. Los cambios se aplican al momento. Desde el mismo panel puedes cambiar un PIN o retirar el acceso. Las cuentas y las selecciones se guardan en `%LOCALAPPDATA%/Radio VI/accounts.sqlite3`.
 
-Para trasladar el audio y el emparejamiento al portátil, copia `Lanzar Radio VI.py`, `serve.py`, `controller_relay.py` y `media/` manteniendo la misma estructura. El portátil necesita Python, Git con acceso al repositorio y Cloudflare Tunnel.
+Usa **Encender** y **Apagar** para controlar el servidor y el túnel de Cloudflare. El lanzador actualiza `RADIO_MEDIA_URL` con la sesión de Git cuando cambia el túnel. También puedes arrancarlo con `python "Lanzar Radio VI.py"`.
+
+Para trasladar el servidor al portátil, copia el proyecto, `media/` y la base de cuentas a sus ubicaciones equivalentes con el servidor apagado. El portátil necesita Python, Git con acceso al repositorio y Cloudflare Tunnel.
 
 ## Tipografía
 
