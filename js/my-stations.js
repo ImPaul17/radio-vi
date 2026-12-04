@@ -103,7 +103,8 @@ export function createMyStationsEditor({ stations, getSelected, onViewChange, on
     render();
     panel.hidden = false;
     onViewChange(true);
-    search.focus({ preventScroll: true });
+    const firstAction = resultsList.querySelector("button") ?? orderList.querySelector("button:enabled") ?? exitButton;
+    firstAction.focus({ preventScroll: true });
   }
 
   function hide() {
@@ -146,12 +147,12 @@ export function createMyStationsEditor({ stations, getSelected, onViewChange, on
 
   function addStation({ target }) {
     const row = target.closest("li[data-station]");
-    if (!row || !target.closest("button[data-action='add']") || saving) return;
+    if (!row || saving) return;
     const index = [...resultsList.children].indexOf(row);
     draft.push(row.dataset.station);
     status.textContent = "";
     render();
-    selectAction(resultsList, index, "add", search);
+    selectAction(resultsList, index, "add", saveButton.disabled ? exitButton : saveButton);
   }
 
   function clearDrag() {
@@ -183,10 +184,19 @@ export function createMyStationsEditor({ stations, getSelected, onViewChange, on
 
   function moveFocus(direction) {
     const controls = [...panel.querySelectorAll("button:enabled, input:enabled")];
+    if (!controls.length) return;
     const current = controls.indexOf(document.activeElement);
-    controls[Math.max(0, Math.min(controls.length - 1, current + direction))]?.focus();
+    const start = current < 0 && direction < 0 ? 0 : current;
+    const next = (start + direction + controls.length) % controls.length;
+    controls[next].focus();
   }
 
+  panel.addEventListener("keydown", (event) => {
+    if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+    event.preventDefault();
+    moveFocus(event.key === "ArrowUp" ? -1 : 1);
+  });
   exitButton.addEventListener("click", close);
   saveButton.addEventListener("click", save);
   search.addEventListener("input", renderResults);

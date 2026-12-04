@@ -72,6 +72,7 @@
   border-block: 2px solid transparent;
 }
 .station-editor-row[draggable="true"] { cursor: grab; }
+#my-stations-results .station-editor-row { cursor: pointer; }
 .station-editor-row[data-drop="before"] { border-block-start-color: #fff; }
 .station-editor-row[data-drop="after"] { border-block-end-color: #fff; }
 .station-editor-row img { display: block; width: 42px; height: 42px; object-fit: cover; }

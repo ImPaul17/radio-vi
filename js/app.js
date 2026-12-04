@@ -494,10 +494,12 @@ wireControls({
   },
   onAction(action, source) {
     const navigation = navigationActions[action];
+    const rightStickVertical = action === "modeUp" ? -1 : action === "modeDown" ? 1 : 0;
+    const menuDirection = navigation?.playlist ?? rightStickVertical;
     if (myStationsEditor.isOpen()) {
       if (source === "keyboard") return false;
       if (action === "exitMenu" || action === "toggleSettings") myStationsEditor.close();
-      else if (navigation) myStationsEditor.moveFocus(navigation.playlist);
+      else if (menuDirection) myStationsEditor.moveFocus(menuDirection);
       else if (action === "confirm" || action === "cross") myStationsEditor.activateFocus();
       return true;
     }
@@ -507,8 +509,7 @@ wireControls({
         return true;
       }
       if (action === "exitMenu" || action === "toggleSettings") settingsControl.close();
-      else if (navigation) settingsControl.moveSelection(navigation.playlist);
-      else if (action === "modeUp" || action === "modeDown") settingsControl.moveSelection(action === "modeUp" ? -1 : 1);
+      else if (menuDirection) settingsControl.moveSelection(menuDirection);
       else if (action === "confirm" || action === "cross") {
         animateControlPress("settingsSelect");
         settingsControl.confirm();
