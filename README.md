@@ -39,11 +39,11 @@ Para entrar en la web, escribe tu usuario e introduce tu PIN con el teclado num�
 
 Usa **Encender** y **Apagar** para controlar el servidor y el túnel de Cloudflare. El lanzador actualiza `RADIO_MEDIA_URL` con la sesión de Git cuando cambia el túnel. También puedes arrancarlo con `python "Lanzar Radio VI.py"`.
 
-## Gestionar radios
+## Gestionar emisoras
 
-Abre **Gestionar radios** en el lanzador, elige una sección y una portada cuadrada de 1500 × 1500. Al publicar, se guarda un PNG numerado en `media/logos/png/` y un WebP de 384 × 384 en `assets/covers/`. La emisora y su lista aparecen en las pestañas abiertas de Radio VI mediante el catálogo del servidor. El aviso incluye una acción para sintonizarla.
+Abre **Gestionar emisoras** en el lanzador. **Publicadas** muestra las emisoras agrupadas en Radio, Extra Radio y Bajo Demanda. En **Nueva emisora**, elige una sección y una portada cuadrada de 1500 × 1500. Al publicar, se guarda un PNG numerado en `media/logos/png/` y un WebP de 384 × 384 en `assets/covers/`. La emisora y su lista aparecen en las pestañas abiertas de Radio VI mediante el catálogo del servidor. El aviso incluye una acción para sintonizarla.
 
-Puedes importar canciones, álbumes y listas públicas de Spotify, vídeos y listas de YouTube o archivos de audio locales. Spotify aporta los datos visibles y el enlace de cada pista. Usa **Vincular audio** para asociar un archivo local. En YouTube puedes habilitar la importación de audio cuando corresponda. Las pistas con enlace se abren desde **Listas** en el proveedor. Las importaciones de audio usan FFmpeg y, para YouTube, yt-dlp. El catálogo administrado se guarda en `media/radio-local/managed-stations.sqlite3`.
+Puedes importar canciones, álbumes y listas públicas de Spotify, vídeos y listas de YouTube o archivos de audio locales. Al pulsar **Importar con audio** para un enlace de Spotify, el lanzador busca las grabaciones en YouTube Music, comprueba el título, el intérprete y la duración, y descarga las coincidencias con yt-dlp y FFmpeg. Las pistas pendientes conservan su enlace y puedes volver a intentar la misma lista o vincular audio local. El catálogo administrado se guarda en `media/radio-local/managed-stations.sqlite3`.
 
 Para trasladar el servidor al portátil, copia el proyecto, `media/` y la base de cuentas a sus ubicaciones equivalentes con el servidor apagado. Incluye las portadas administradas de `assets/covers/` junto con el catálogo y el audio de `media/`. El portátil necesita Python, Git con acceso al repositorio y Cloudflare Tunnel.
 

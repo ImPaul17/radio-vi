@@ -113,6 +113,24 @@ class ManagedStations:
                 return []
             return [json.loads(data) for data, in db.execute("SELECT data FROM stations ORDER BY number")]
 
+    def list_published_stations(self):
+        # The same data module defines the built-in station order in the web interface.
+        try:
+            source = (self.root / "js/station-shelves.js").read_text(encoding="utf-8-sig").strip()
+            shelves = json.loads(source.removeprefix("export default ").removesuffix(";"))
+        except FileNotFoundError:
+            shelves = []
+        try:
+            manifest = json.loads((self.root / MEDIA_DIRECTORY / "manifest.json").read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError):
+            manifest = {}
+        if not isinstance(manifest, dict):
+            manifest = {}
+        builtins = [{"id": row["id"], "title": row["name"], "section": row["section"],
+                     "cover": Path(row["cover"]).name, "tracks": manifest.get(row["id"], [])}
+                    for row in shelves]
+        return [*builtins, *self.list_stations()]
+
     def allows_path(self, relative):
         if not (relative.startswith(COVER_DIRECTORY + "/") or relative.startswith(MEDIA_DIRECTORY + "/managed-tracks/")):
             return False

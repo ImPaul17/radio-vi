@@ -139,7 +139,7 @@ class RadioPanel:
         self.start_button = self.add_button("Encender", "controller-cross.png", 115, self.start_radio)
         self.stop_button = self.add_button("Apagar", "controller-circle.png", 268, self.stop_radio)
         self.accounts_button = self.add_button("Usuarios", "controller-square.png", 421, self.open_accounts)
-        self.stations_button = self.add_button("Gestionar radios", "controller-select.png", 268,
+        self.stations_button = self.add_button("Gestionar emisoras", "controller-select.png", 268,
                                                self.open_stations, y=362, width=447)
         self.style_button(self.accounts_button, True, primary=False)
         self.style_button(self.stations_button, True, primary=False)
@@ -289,7 +289,7 @@ class RadioPanel:
             manager = ManagedStations(self.project)
             self.stations_panel = StationsPanel(self, manager)
         except (ValueError, OSError, sqlite3.Error) as error:
-            messagebox.showerror("Gestionar radios", str(error), parent=self.window)
+            messagebox.showerror("Gestionar emisoras", str(error), parent=self.window)
 
     def close(self):
         if self.stations_panel is not None and not self.stations_panel.close():

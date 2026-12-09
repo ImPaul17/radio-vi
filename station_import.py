@@ -1,5 +1,6 @@
 """Import track lists and local audio for the desktop station manager."""
 
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import json
 import math
 import os
@@ -7,10 +8,14 @@ from pathlib import Path
 import re
 from shutil import which
 import subprocess
+from tempfile import TemporaryDirectory
 from urllib.error import URLError
 from urllib.parse import parse_qs, urlencode, urlsplit
 from urllib.request import Request, urlopen
 from uuid import uuid4
+
+from music_search import search_youtube_music
+from spotify_audio_match import duration_matches, matching_video_ids
 
 
 MEDIA = Path("media/radio-local")
@@ -65,8 +70,11 @@ def _spotify(url):
         if len(uri) != 3 or uri[:2] != ["spotify", "track"] or not SPOTIFY_ID.fullmatch(uri[2]) or not title:
             continue
         artist = row.get("subtitle") or ", ".join(item["name"] for item in row.get("artists", []) if item.get("name"))
-        tracks.append({"title": title, "artist": artist, "durationMs": _millis((row.get("duration") or 0) / 1000),
-                       "externalUrl": f"https://open.spotify.com/track/{uri[2]}"})
+        track = {"title": title, "artist": artist, "durationMs": _millis((row.get("duration") or 0) / 1000),
+                 "externalUrl": f"https://open.spotify.com/track/{uri[2]}"}
+        if isinstance(row.get("isExplicit"), bool):
+            track["explicit"] = row["isExplicit"]
+        tracks.append(track)
     if not tracks:
         raise ValueError("Spotify no mostró canciones para este enlace. Comprueba que el contenido es público.")
     return tracks
@@ -158,6 +166,71 @@ def _local(project, source):
     return [track]
 
 
+def _download_audio(project, video_url, track, group, index, *, check_duration=False):
+    relative, target = _target(project, index, group)
+    with TemporaryDirectory(dir=target.parent, prefix="download-") as temporary:
+        output = Path(temporary) / "audio.m4a"
+        _tool("yt-dlp", ["--ignore-config", "--no-playlist", "--no-warnings", "--format", "bestaudio/best",
+                         "--retries", "2", "--socket-timeout", "15", "-x", "--audio-format", "m4a",
+                         "--no-keep-video", "-o", str(output.with_suffix(".%(ext)s")), "--", video_url], 240)
+        if not output.is_file():
+            raise ValueError("YouTube no creó un archivo de audio.")
+        duration = _probe(output)["durationMs"]
+        if not duration:
+            raise ValueError("El archivo de audio no se pudo leer.")
+        if check_duration and not duration_matches(track, duration):
+            raise ValueError("La grabación descargada tiene otra duración.")
+        os.replace(output, target)
+    return {"src": relative, "durationMs": duration}
+
+
+def _youtube_search(query):
+    try:
+        response = json.loads(_tool("yt-dlp", ["--ignore-config", "--dump-single-json", "--skip-download",
+                                             "--no-warnings", "--flat-playlist", "--socket-timeout", "12",
+                                             "--retries", "2", "--", f"ytsearch8:{query}"], 55))
+    except (ValueError, OSError):
+        return []
+    entries = response.get("entries") if isinstance(response, dict) else None
+    return entries if isinstance(entries, list) else []
+
+
+def _match_spotify_audio(project, track, group, index):
+    query = f"{track['title']} {track['artist']}"
+    tried = set()
+    for search in (search_youtube_music, _youtube_search):
+        candidates = [identifier for identifier in matching_video_ids(track, search(query)) if identifier not in tried]
+        for identifier in candidates[:2]:
+            tried.add(identifier)
+            try:
+                return _download_audio(project, f"https://www.youtube.com/watch?v={identifier}", track, group, index,
+                                       check_duration=True)
+            except (ValueError, OSError):
+                continue
+    return None
+
+
+def _spotify_playlist_audio(project, tracks, progress):
+    missing = [name for name in ("yt-dlp", "ffmpeg", "ffprobe") if not which(name)]
+    if missing:
+        raise ValueError(f"Instala {', '.join(missing)} para descargar el audio de las playlists.")
+    unique = {track["externalUrl"]: track for track in tracks}
+    results = {}
+    group = uuid4().hex
+    total = len(unique)
+    if progress:
+        progress(f"Buscando audio de {total} pistas de Spotify…")
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        jobs = {pool.submit(_match_spotify_audio, project, track, group, index): url
+                for index, (url, track) in enumerate(unique.items(), 1)}
+        for done, job in enumerate(as_completed(jobs), 1):
+            if audio := job.result():
+                results[jobs[job]] = audio
+            if progress:
+                progress(f"Spotify · {done}/{total} comprobadas · {len(results)} con audio")
+    return [{**track, **results.get(track["externalUrl"], {})} for track in tracks]
+
+
 def import_tracks(project, source, *, download_youtube=False, progress=None):
     project = Path(project).resolve()
     source = str(source).strip()
@@ -167,7 +240,7 @@ def import_tracks(project, source, *, download_youtube=False, progress=None):
     if url.scheme != "https" or url.username or url.password or url.port is not None:
         raise ValueError("Usa un enlace HTTPS de Spotify o YouTube.")
     if url.hostname == "open.spotify.com":
-        return _spotify(url)
+        return _spotify_playlist_audio(project, _spotify(url), progress)
     if url.hostname not in {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"}:
         raise ValueError("Usa un enlace de Spotify, YouTube o elige archivos locales.")
     tracks = _youtube(url)
@@ -177,14 +250,8 @@ def import_tracks(project, source, *, download_youtube=False, progress=None):
     for index, track in enumerate(tracks, 1):
         if progress:
             progress(f"Importando audio de YouTube ({index}/{len(tracks)})…")
-        track["src"], target = _target(project, index, group)
         try:
-            _tool("yt-dlp", ["--ignore-config", "--no-playlist", "--no-warnings", "-x", "--audio-format", "m4a",
-                             "--no-keep-video", "-o", str(target.with_suffix(".%(ext)s")), "--", track["externalUrl"]], 300)
-            if not target.is_file():
-                raise ValueError("YouTube no creó un archivo de audio.")
-            track["durationMs"] = _probe(target)["durationMs"] or track["durationMs"]
-        except ValueError:
-            discard_tracks(project, [track])
-            track.pop("src")
+            track.update(_download_audio(project, track["externalUrl"], track, group, index))
+        except (ValueError, OSError):
+            continue
     return tracks

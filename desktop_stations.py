@@ -1,11 +1,13 @@
 """Launcher window for importing and publishing radio stations."""
 
+from collections import defaultdict, deque
 from pathlib import Path
 from queue import Empty, SimpleQueue
 import sqlite3
 from threading import Thread
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
+from urllib.parse import urlsplit
 
 from PIL import Image, ImageOps, ImageTk
 
@@ -18,9 +20,22 @@ BORDER = "#6e536b"
 FOCUS = "#ff9fc9"
 TEXT = "#fff8f8"
 SOFT = "#efe1e9"
-SECTIONS = {"Extra Radio": "extra", "Radio": "radio", "Bajo demanda": "demand"}
+SECTIONS = {"Radio": "radio", "Extra Radio": "extra", "Bajo Demanda": "demand"}
 SECTION_TITLES = {key: title for title, key in SECTIONS.items()}
 AUDIO_TYPES = (("Archivos de audio", "*.m4a *.mp3 *.flac *.wav *.ogg *.opus *.aac *.wma *.aiff"), ("Todos los archivos", "*.*"))
+
+
+def spotify_source(link):
+    try:
+        url = urlsplit(link)
+    except ValueError:
+        return None
+    if url.scheme != "https" or url.hostname != "open.spotify.com":
+        return None
+    parts = url.path.strip("/").split("/")
+    if len(parts) == 3 and parts[0].startswith("intl-"):
+        parts = parts[1:]
+    return "/".join(parts) if len(parts) == 2 and parts[0] in {"track", "playlist", "album"} else None
 
 
 class StationsPanel:
@@ -30,7 +45,7 @@ class StationsPanel:
         self.px = radio.px
         self.window = tk.Toplevel(radio.window, bg=BACKGROUND)
         self.window.withdraw()
-        self.window.title("Gestionar radios · Radio VI")
+        self.window.title("Gestionar emisoras · Radio VI")
         self.window.transient(radio.window)
         self.window.protocol("WM_DELETE_WINDOW", self.close)
         self.window.bind("<Escape>", lambda _: self.close())
@@ -49,12 +64,12 @@ class StationsPanel:
         self.button_type = (radio.family, -self.px(18), "bold")
         self.editor_controls = []
         self.build()
-        self.show_published()
+        self.show_tab("published")
         self.refresh_tracks()
         self.update_actions()
         self.position_window()
         self.window.deiconify()
-        self.name_input.focus_set()
+        self.published_list.focus_set()
 
     def position_window(self):
         self.window.update_idletasks()
@@ -104,7 +119,7 @@ class StationsPanel:
 
         header = self.frame(outer)
         header.grid(row=0, column=0, sticky="ew")
-        self.label(header, "GESTIONAR RADIOS", font=(self.radio.family, -pad(29), "bold")).pack(side="left")
+        self.label(header, "GESTIONAR EMISORAS", font=(self.radio.family, -pad(29), "bold")).pack(side="left")
         if self.radio.logo:
             logo = self.radio.logo.copy()
             logo.thumbnail((pad(117), pad(39)), Image.Resampling.LANCZOS)
@@ -151,7 +166,7 @@ class StationsPanel:
         section_button.grid(row=1, column=1, sticky="ew", padx=(pad(9), 0))
         self.editor_controls.append(section_button)
 
-        self.label(form, "Enlace de canción o playlist de Spotify o YouTube").grid(
+        self.label(form, "Canción, álbum o playlist de Spotify o YouTube").grid(
             row=2, column=0, columnspan=2, sticky="w", pady=(pad(11), 0))
         self.link_input = self.entry(form, self.link)
         self.link_input.grid(row=3, column=0, sticky="ew", ipady=pad(4))
@@ -186,8 +201,10 @@ class StationsPanel:
         self.published = self.frame(outer)
         self.published.columnconfigure(0, weight=1)
         self.published.rowconfigure(0, weight=1)
-        self.published_list = self.table(self.published, ("title", "section", "count"),
-                                         ("Emisora", "Sección", "Pistas"), (245, 121, 67), row=0, rows=9)
+        self.published_list = self.table(self.published, ("count",), ("Pistas",), (90,), row=0, rows=9, tree=True)
+        self.published_list.heading("#0", text="Emisora", anchor="w")
+        self.published_list.column("#0", width=pad(415), minwidth=pad(200))
+        self.published_list.tag_configure("section", background="#382735", foreground="#ffc9df", font=self.button_type)
         self.published_list.configure(selectmode="browse")
 
         footer = self.frame(outer)
@@ -202,7 +219,7 @@ class StationsPanel:
         self.name.trace_add("write", self.fields_changed)
         self.link.trace_add("write", self.fields_changed)
 
-    def table(self, parent, columns, titles, widths, *, row, rows):
+    def table(self, parent, columns, titles, widths, *, row, rows, tree=False):
         frame = tk.Frame(parent, bg=BORDER, padx=1, pady=1)
         frame.grid(row=row, column=0, columnspan=2, sticky="nsew", pady=(self.px(4), 0))
         style = ttk.Style(self.window)
@@ -215,7 +232,8 @@ class StationsPanel:
         style.map("RadioStations.Treeview.Heading", background=[("active", "#523749")])
         style.configure("RadioStations.Vertical.TScrollbar", background=BORDER, troughcolor=FIELD,
                         borderwidth=0, arrowcolor=TEXT, gripcount=0, arrowsize=self.px(12))
-        table = ttk.Treeview(frame, columns=columns, show="headings", height=rows, style="RadioStations.Treeview")
+        table = ttk.Treeview(frame, columns=columns, show="tree headings" if tree else "headings", height=rows,
+                             style="RadioStations.Treeview")
         for key, title, width in zip(columns, titles, widths):
             table.heading(key, text=title, anchor="w")
             table.column(key, minwidth=self.px(52), width=self.px(width), stretch=key == "title")
@@ -233,6 +251,7 @@ class StationsPanel:
             self.published.grid_remove()
             self.editor.grid()
             self.publish_button.grid()
+            self.name_input.focus_set()
         else:
             self.show_published()
             self.editor.grid_remove()
@@ -241,14 +260,15 @@ class StationsPanel:
 
     def show_published(self):
         try:
-            stations = self.manager.list_stations()
+            stations = self.manager.list_published_stations()
         except (OSError, sqlite3.Error, ValueError):
             self.feedback("No se pudo consultar la lista de emisoras publicadas.", error=True)
             return
         self.published_list.delete(*self.published_list.get_children())
+        for key, title in SECTION_TITLES.items():
+            self.published_list.insert("", "end", iid=key, text=title, open=True, tags=("section",))
         for station in stations:
-            self.published_list.insert("", "end", values=(station["title"], SECTION_TITLES[station["section"]],
-                                                          len(station["tracks"])))
+            self.published_list.insert(station["section"], "end", text=station["title"], values=(len(station["tracks"]),))
         count = len(stations)
         self.published_summary.set(f"{count} publicada" if count == 1 else f"{count} publicadas")
 
@@ -287,7 +307,8 @@ class StationsPanel:
     def import_link(self):
         source = self.link.get().strip()
         if source:
-            self.start_import((source,), download_youtube=self.download_youtube.get(), clear_url=True)
+            self.start_import((source,), download_youtube=self.download_youtube.get(), clear_url=True,
+                              spotify_key=spotify_source(source))
 
     def import_files(self):
         files = filedialog.askopenfilenames(parent=self.window, title="Añadir archivos de audio", filetypes=AUDIO_TYPES)
@@ -302,7 +323,28 @@ class StationsPanel:
         if path:
             self.start_import((path,), index=selected[0])
 
-    def start_import(self, sources, *, download_youtube=False, clear_url=False, index=None):
+    def merge_spotify_tracks(self, tracks, spotify_key):
+        existing = defaultdict(deque)
+        for track in self.tracks:
+            if track.get("draft_import") == spotify_key:
+                existing[track.get("externalUrl")].append(track)
+        added = attached = 0
+        unused = []
+        for track in tracks:
+            link = track.get("externalUrl")
+            previous = existing[link].popleft() if existing[link] else None
+            if previous is None:
+                self.tracks.append(track | {"draft_import": spotify_key})
+                added += 1
+            elif track.get("src") and not previous.get("src"):
+                previous.update({key: track[key] for key in ("src", "duration", "durationMs") if key in track})
+                attached += 1
+            elif track.get("src") != previous.get("src"):
+                unused.append(track)
+        self.discard(unused)
+        return added, attached
+
+    def start_import(self, sources, *, download_youtube=False, clear_url=False, index=None, spotify_key=None):
         def work():
             tracks = []
             errors = []
@@ -317,7 +359,10 @@ class StationsPanel:
         def complete(result):
             tracks, errors = result
             if index is None:
-                self.tracks.extend(tracks)
+                if spotify_key and tracks:
+                    added, attached = self.merge_spotify_tracks(tracks, spotify_key)
+                else:
+                    self.tracks.extend(tracks)
                 if clear_url and tracks:
                     self.link.set("")
             elif tracks:
@@ -334,11 +379,23 @@ class StationsPanel:
                 self.feedback(f"{prefix}{errors[0]}", error=True)
             elif index is not None and tracks:
                 self.feedback("Audio adjuntado a la canción.", success=True)
+            elif spotify_key and tracks:
+                batch = [track for track in self.tracks if track.get("draft_import") == spotify_key]
+                local = sum(bool(track.get("src")) for track in batch)
+                pending = len(batch) - local
+                message = f"Spotify: {local} de {len(batch)} pistas con audio."
+                if attached:
+                    message += f" Audio añadido a {attached} pistas del borrador."
+                if pending:
+                    message += f" {pending} solo con enlace. Puedes reintentar pegando la misma lista."
+                elif not added and not attached:
+                    message += " La lista ya está en el borrador."
+                self.feedback(message, success=not pending)
             else:
                 self.feedback(f"Pistas añadidas {len(tracks)}." if tracks else "El enlace no contiene pistas disponibles.",
                               error=not tracks, success=bool(tracks))
 
-        self.run_task("Importando pistas…", work, complete)
+        self.run_task("Buscando audio para las pistas de Spotify…" if spotify_key else "Importando pistas…", work, complete)
 
     def run_task(self, status, work, on_complete):
         if self.busy:
@@ -388,16 +445,18 @@ class StationsPanel:
             self.track_list.selection_set(*ids)
             self.track_list.see(ids[0])
         local = sum(bool(track.get("src")) for track in self.tracks)
-        self.track_summary.set(f"PISTAS   {len(self.tracks)}  ·  AUDIO LOCAL   {local}")
+        self.track_summary.set(f"PISTAS   {len(self.tracks)}  ·  CON AUDIO   {local}  ·  SOLO ENLACE   {len(self.tracks) - local}")
         self.update_actions()
 
     def update_actions(self):
         enabled = not self.busy
         selected = self.selected_tracks()
         index = selected[0] if len(selected) == 1 else None
+        link = self.link.get().strip()
+        self.link_button.configure(text="Importar con audio" if spotify_source(link) else "Importar enlace")
         for control in self.editor_controls:
             control.configure(state="normal" if enabled else "disabled")
-        for button, active in ((self.link_button, bool(self.link.get().strip())), (self.files_button, True),
+        for button, active in ((self.link_button, bool(link)), (self.files_button, True),
                                (self.cover_button, True), (self.remove_button, bool(selected)),
                                (self.up_button, index is not None and index > 0),
                                (self.down_button, index is not None and index < len(self.tracks) - 1),
@@ -407,8 +466,10 @@ class StationsPanel:
         self.radio.style_button(self.publish_button, enabled and ready, primary=True)
 
     def discard(self, tracks):
+        referenced = {track.get("src") for track in self.tracks}
+        unused = [track for track in tracks if track.get("src") and track["src"] not in referenced]
         try:
-            discard_tracks(self.radio.project, tracks)
+            discard_tracks(self.radio.project, unused)
         except OSError:
             # A local file may still be open. It stays private while the draft is unpublished.
             pass
@@ -433,7 +494,7 @@ class StationsPanel:
     def publish(self):
         name, section = self.name.get().strip(), self.section.get()
         cover = self.cover_path
-        tracks = self.tracks.copy()
+        tracks = [{key: value for key, value in track.items() if key != "draft_import"} for track in self.tracks]
         links = sum(not track.get("src") for track in tracks)
         if links and not messagebox.askyesno("Publicar emisora", f"{links} pistas se abrirán en su plataforma. "
                                              "Puedes adjuntar sus archivos de audio antes de publicar. ¿Continuar?",
@@ -453,12 +514,14 @@ class StationsPanel:
 
     def close(self):
         if self.busy:
-            messagebox.showinfo("Gestionar radios", "Espera a que termine el trabajo en curso.", parent=self.window)
+            messagebox.showinfo("Gestionar emisoras", "Espera a que termine el trabajo en curso.", parent=self.window)
             return False
         if (self.name.get().strip() or self.cover_path or self.tracks) and not messagebox.askyesno(
                 "Cerrar gestor", "¿Descartar el borrador de la emisora?", parent=self.window):
             return False
-        self.discard(self.tracks)
+        discarded = self.tracks
+        self.tracks = []
+        self.discard(discarded)
         self.radio.stations_panel = None
         self.window.destroy()
         self.radio.stations_button.focus_set()
