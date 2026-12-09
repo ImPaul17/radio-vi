@@ -1,9 +1,28 @@
 import { bindSwipe } from "./controls.js";
 
 const premiereDate = new Intl.DateTimeFormat("es-ES", { day: "numeric", month: "long", timeZone: "UTC" });
+const providerLabels = new Map([
+  ["https://open.spotify.com", "Spotify"],
+  ["https://www.youtube.com", "YouTube"],
+  ["https://youtube.com", "YouTube"],
+  ["https://music.youtube.com", "YouTube"],
+  ["https://youtu.be", "YouTube"],
+]);
+
+function providerLink(entry) {
+  if (!entry?.scheduled || typeof entry.externalUrl !== "string") return null;
+  try {
+    const url = new URL(entry.externalUrl);
+    const provider = providerLabels.get(url.origin);
+    return provider && !url.username && !url.password ? { url, label: `Abrir en ${provider}` } : null;
+  } catch {
+    return null;
+  }
+}
 
 function scheduledLabel(entry) {
-  return `Próximamente · ${premiereDate.format(new Date(entry.premiere))}`;
+  const date = new Date(entry.premiere);
+  return Number.isNaN(date.getTime()) ? "Próximamente" : `Próximamente · ${premiereDate.format(date)}`;
 }
 
 function timeLabel(value) {
@@ -13,6 +32,7 @@ function timeLabel(value) {
 
 function trackRow(entry, index, heading, grouped) {
   const row = document.createElement("li");
+  const provider = providerLink(entry);
   if (heading) {
     row.setAttribute("data-group-start", "");
     const label = document.createElement("h3");
@@ -27,7 +47,7 @@ function trackRow(entry, index, heading, grouped) {
   const title = document.createElement("strong");
   title.textContent = entry.title;
   info.append(title);
-  if (entry.scheduled) {
+  if (entry.scheduled && !provider) {
     button.setAttribute("aria-disabled", "true");
     title.title = entry.title;
     const status = document.createElement("span");
@@ -49,7 +69,8 @@ function trackRow(entry, index, heading, grouped) {
   }
   const time = document.createElement("span");
   time.className = "song-time";
-  time.textContent = timeLabel(entry.trackId === undefined ? entry.durationMs / 1000 : entry.start);
+  time.textContent = provider?.label ?? timeLabel(entry.trackId === undefined ? entry.durationMs / 1000 : entry.start);
+  if (provider) button.setAttribute("aria-label", `${entry.title} · ${provider.label}`);
   button.append(info, time);
   row.append(button);
   return row;
@@ -62,7 +83,7 @@ function trackStop(entry, index, heading) {
   stop.dataset.index = index;
   stop.toggleAttribute("data-group-start", Boolean(heading));
   stop.tabIndex = -1;
-  const label = entry.scheduled ? `${entry.title} · ${scheduledLabel(entry)}` : entry.title;
+  const label = entry.scheduled ? `${entry.title} · ${providerLink(entry)?.label ?? scheduledLabel(entry)}` : entry.title;
   stop.setAttribute("aria-label", `Seleccionar ${label}`);
   return stop;
 }
@@ -142,11 +163,12 @@ export function createPlaybackBar({ onChoose, onStep, onSeek, onToggle }) {
       playlistWindow.style.setProperty("--playlist-selected-groups", String(Math.max(0, selectedHeadings - leading)));
     }
     const chosen = queue[selected];
+    const provider = providerLink(chosen);
     const heading = grouped && chosen?.album ? `${stationName} · ${chosen.album}` : stationName;
     if (playlistName.textContent !== heading) playlistName.textContent = heading;
-    selectButton.disabled = !chosen || Boolean(chosen.scheduled);
+    selectButton.disabled = !chosen || (chosen.scheduled && !provider);
     if (chosen) {
-      const label = chosen.scheduled ? scheduledLabel(chosen) : `Reproducir ${chosen.title}`;
+      const label = chosen.scheduled ? provider?.label ?? scheduledLabel(chosen) : `Reproducir ${chosen.title}`;
       selectButton.setAttribute("aria-label", label);
     }
     if (focus || hadRowFocus) {
@@ -216,7 +238,14 @@ export function createPlaybackBar({ onChoose, onStep, onSeek, onToggle }) {
   }
 
   function playSelection() {
-    if (!isOpen() || selected < 0 || queue[selected].scheduled) return false;
+    if (!isOpen() || selected < 0) return false;
+    const chosen = queue[selected];
+    const provider = providerLink(chosen);
+    if (provider) {
+      window.open(provider.url.href, "_blank", "noopener,noreferrer");
+      return true;
+    }
+    if (chosen.scheduled) return false;
     onChoose(selected);
     return true;
   }

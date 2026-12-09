@@ -11,6 +11,7 @@ import { session, changePin, logout, saveStations, verifyPin } from "./auth.js";
 import { createAccountPanel } from "./account.js";
 import { createMyStationsEditor } from "./my-stations.js";
 import { setPinSoundsEnabled } from "./pin-sounds.js";
+import { createStationAnnouncement, fetchManagedStations, watchManagedStations } from "./managed-stations.js";
 
 const $ = (id) => document.getElementById(id);
 const allStations = [
@@ -19,7 +20,7 @@ const allStations = [
   ...demandShelf.map((station) => ({ ...station, section: "Bajo Demanda" })),
 ];
 const catalogById = new Map(allStations.map((station) => [station.id, station]));
-const shelves = { my: personalShelf(session.stations), extra: extraRadioShelf, radio: radioShelf, demand: demandShelf };
+const shelves = { my: personalShelf(session.stations), extra: [...extraRadioShelf], radio: [...radioShelf], demand: [...demandShelf] };
 const modes = Object.keys(shelves);
 const positions = { my: 0, extra: 0, radio: 0, demand: 0 };
 const emptyPersonalShelf = { id: "my-stations-empty", name: "Mis emisoras" };
@@ -176,6 +177,40 @@ const myStationsEditor = createMyStationsEditor({
   },
 });
 
+const announceStation = createStationAnnouncement((station) => {
+  const previous = currentStation()?.id;
+  mode = station.mode;
+  positions[mode] = shelves[mode].findIndex(({ id }) => id === station.id);
+  if (previous !== station.id) {
+    nowPlaying = undefined;
+    if (!radioOff) playSelectedStation();
+    player.playTune();
+  }
+  render();
+  cards.querySelector('[aria-current="true"]')?.focus({ preventScroll: true });
+});
+
+async function updateManagedStations(announce = false) {
+  const incoming = await fetchManagedStations();
+  const added = incoming.filter(({ id }) => !catalogById.has(id));
+  if (!added.length) return;
+  if (announce && !await player.refreshLibrary()) return;
+  for (const station of added) {
+    catalogById.set(station.id, station);
+    allStations.push(station);
+    shelves[station.mode].push(station);
+  }
+  shelves.my = personalShelf(session.stations);
+  myStationsEditor.addStations(added);
+  if (announce) {
+    for (const station of added) {
+      void loadCover(station);
+      announceStation(station);
+    }
+    render();
+  }
+}
+
 function activeSettingsSubview() {
   if (accountPanel.isOpen()) return accountPanel;
   if (myStationsEditor.isOpen()) return myStationsEditor;
@@ -237,7 +272,7 @@ async function loadCover(station) {
   const image = new Image();
   image.alt = "";
   image.draggable = false;
-  image.src = new URL(`../${station.cover}`, import.meta.url);
+  image.src = new URL(station.cover, new URL("../", import.meta.url));
 
   try {
     await image.decode();
@@ -586,13 +621,19 @@ wireControls({
   },
 });
 
-Promise.all([preloadCovers(), player.ready]).then(([, available]) => {
+let catalogueLoaded = false;
+const initialCatalogue = updateManagedStations().then(() => { catalogueLoaded = true; }).catch(() => {});
+Promise.all([initialCatalogue.then(preloadCovers), player.ready]).then(([, available]) => {
   render();
   for (const control of radioControls) control.inert = !available;
   document.body.toggleAttribute("data-radio-unavailable", !available);
   unavailableNotice.hidden = available;
   document.body.removeAttribute("data-loading-covers");
   if (!available) showNoticeLettering();
+  watchManagedStations(async () => {
+    await updateManagedStations(catalogueLoaded);
+    catalogueLoaded = true;
+  });
 });
 
 function showNoticeLettering() {

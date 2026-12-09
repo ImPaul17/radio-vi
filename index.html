@@ -216,6 +216,15 @@
     <button class="playback-action" type="button" id="settings-exit"><img class="controller-symbol" src="assets/controller-circle.png" alt="" width="27" height="27" draggable="false"> SALIR</button>
   </dialog>
   <audio id="station-audio" preload="none" hidden></audio>
+  <aside class="station-announcement" id="station-announcement" hidden aria-label="Nueva emisora">
+    <img id="announcement-cover" alt="" width="96" height="96">
+    <div class="announcement-copy" role="status" aria-live="polite" aria-atomic="true">
+      <p class="announcement-section" id="announcement-section"></p>
+      <p class="announcement-title" id="announcement-title"></p>
+    </div>
+    <button class="announcement-tune" id="announcement-tune" type="button">Sintonizar</button>
+    <button class="announcement-close" id="announcement-close" type="button" aria-label="Cerrar aviso">×</button>
+  </aside>
   <audio id="tune-audio" preload="auto" hidden></audio>
   <audio id="power-audio" preload="auto" hidden></audio>
 </body>

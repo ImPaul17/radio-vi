@@ -17,10 +17,12 @@ import webbrowser
 
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageOps, ImageTk
 
+from desktop_stations import StationsPanel
+from managed_stations import ManagedStations
 from radio_accounts import AccountStore, username_key, valid_pin
 
 
-WIDTH, HEIGHT = 536, 346
+WIDTH, HEIGHT = 536, 405
 STATUS_INTERVAL_MS = 6000
 STATUS_STYLE = {
     "checking": ("Comprobando", "#b6adba"),
@@ -84,6 +86,7 @@ def dark_title_bar(window):
 class RadioPanel:
     def __init__(self, window, project, controller):
         self.window = window
+        self.project = project
         self.assets = project / "assets"
         self.controller = controller
         self.messages = SimpleQueue()
@@ -97,6 +100,7 @@ class RadioPanel:
         self.detail_text = tk.StringVar(window)
         self.images = []
         self.accounts_panel = None
+        self.stations_panel = None
 
         dpi_scale = window.winfo_fpixels("1i") / 96
         self.scale = min(max(dpi_scale, 0.8), window.winfo_screenwidth() / (WIDTH + 24),
@@ -105,6 +109,7 @@ class RadioPanel:
         left = (window.winfo_screenwidth() - width) // 2
         top = (window.winfo_screenheight() - height) // 2
         window.title("Radio VI")
+        window.protocol("WM_DELETE_WINDOW", self.close)
         window.geometry(f"{width}x{height}+{left}+{top}")
         window.resizable(False, False)
         window.configure(bg=PILL)
@@ -134,7 +139,10 @@ class RadioPanel:
         self.start_button = self.add_button("Encender", "controller-cross.png", 115, self.start_radio)
         self.stop_button = self.add_button("Apagar", "controller-circle.png", 268, self.stop_radio)
         self.accounts_button = self.add_button("Usuarios", "controller-square.png", 421, self.open_accounts)
+        self.stations_button = self.add_button("Gestionar radios", "controller-select.png", 268,
+                                               self.open_stations, y=362, width=447)
         self.style_button(self.accounts_button, True, primary=False)
+        self.style_button(self.stations_button, True, primary=False)
         dark_title_bar(window)
         self.show_state("checking", "Comprobando el servidor y el túnel…")
         self.poll_status()
@@ -194,7 +202,7 @@ class RadioPanel:
             self.canvas.create_text(*self.coords(268, 75), text="Radio VI", fill="#ffd2e6",
                                     font=(family, -self.px(59), "bold"))
 
-    def add_button(self, label, icon_file, x, command):
+    def add_button(self, label, icon_file, x, command, *, y=297, width=141):
         icon = None
         try:
             with Image.open(self.assets / icon_file) as source:
@@ -206,7 +214,7 @@ class RadioPanel:
                            font=self.button_type, bd=0, highlightthickness=self.px(1), highlightcolor=FOCUS,
                            relief="flat", overrelief="flat", takefocus=True, padx=self.px(10), pady=0)
         button.controller_icon = icon or ""
-        self.canvas.create_window(*self.coords(x, 297), window=button, width=self.px(141), height=self.px(52))
+        self.canvas.create_window(*self.coords(x, y), window=button, width=self.px(width), height=self.px(52))
 
         def activate(_):
             button.invoke()
@@ -272,6 +280,21 @@ class RadioPanel:
             messagebox.showerror("Usuarios de Radio VI", str(error), parent=self.window)
             return
         self.accounts_panel = AccountsPanel(self, accounts, users)
+
+    def open_stations(self):
+        if self.stations_panel is not None and self.stations_panel.window.winfo_exists():
+            self.stations_panel.window.lift()
+            return
+        try:
+            manager = ManagedStations(self.project)
+            self.stations_panel = StationsPanel(self, manager)
+        except (ValueError, OSError, sqlite3.Error) as error:
+            messagebox.showerror("Gestionar radios", str(error), parent=self.window)
+
+    def close(self):
+        if self.stations_panel is not None and not self.stations_panel.close():
+            return
+        self.window.destroy()
 
     def change_service(self, state, detail, operation):
         if self.action:

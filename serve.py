@@ -11,12 +11,14 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import re
+import sqlite3
 from threading import Lock
 from time import monotonic
 from urllib.parse import parse_qs, unquote
 
 from controller_relay import ControllerRelay, RELAY_ROUTES, RelayError
 from fu_releases import start_fu_release_importer
+from managed_stations import ManagedStations
 from radio_accounts import (
     AccountStore,
     CurrentPinMismatch,
@@ -36,6 +38,7 @@ MAX_CONTROLLER_BODY = 2048
 MAX_ACCOUNT_BODY = 8192
 SESSION_COOKIE = "radio_vi_session"
 HEALTH_ROUTE = "/api/health"
+CATALOG_ROUTE = "/api/catalog"
 PLAYBACK_ORIGIN = "https://impaul17.github.io"
 ACCOUNT_ROUTES = frozenset((
     "/api/login", "/api/logout", "/api/pin", "/api/pin/format", "/api/pin/migrate", "/api/pin/recover",
@@ -124,6 +127,7 @@ class RadioHandler(SimpleHTTPRequestHandler):
         self.pin_attempts = pin_attempts
         self.allowed_files = allowed_files
         self.media_paths = media_paths
+        self.managed_stations = ManagedStations(kwargs.get("directory") or os.getcwd())
         super().__init__(*args, **kwargs)
 
     def public_path_allowed(self, path):
@@ -131,12 +135,13 @@ class RadioHandler(SimpleHTTPRequestHandler):
         if path == root:
             path /= "index.html"
         try:
+            relative = path.relative_to(root).as_posix()
             return (
-                path.relative_to(root).as_posix() in self.allowed_files
+                (relative in self.allowed_files or self.managed_stations.allows_path(relative))
                 and path.resolve() == path
                 and path.is_file()
             )
-        except (OSError, ValueError):
+        except (OSError, ValueError, sqlite3.Error):
             return False
 
     def end_headers(self):
@@ -392,7 +397,7 @@ class RadioHandler(SimpleHTTPRequestHandler):
         if method == "POST":
             known_route = route in ACCOUNT_ROUTES or route in RELAY_ROUTES
         elif method in {"GET", "HEAD"}:
-            known_route = route in {HEALTH_ROUTE, "/api/session"} or self.public_path_allowed(
+            known_route = route in {HEALTH_ROUTE, CATALOG_ROUTE, "/api/session", "/" + MANIFEST_PATH} or self.public_path_allowed(
                 Path(self.translate_path(self.path))
             )
         else:
@@ -411,9 +416,14 @@ class RadioHandler(SimpleHTTPRequestHandler):
 
     def media_ready(self):
         root = Path(self.directory)
-        if not self.public_path_allowed(root / MANIFEST_PATH):
+        if self.public_path_allowed(root / MANIFEST_PATH) and any(
+            self.public_path_allowed(path) and self.has_audio_sample(path) for path in self.media_paths
+        ):
+            return True
+        try:
+            return any(self.public_path_allowed(path) and self.has_audio_sample(path) for path in self.managed_stations.audio_paths())
+        except (OSError, sqlite3.Error):
             return False
-        return any(self.public_path_allowed(path) and self.has_audio_sample(path) for path in self.media_paths)
 
     @staticmethod
     def has_audio_sample(path):
@@ -436,6 +446,18 @@ class RadioHandler(SimpleHTTPRequestHandler):
             except RelayError as error:
                 self.send_json(error.status, {"error": str(error)})
             return True
+        if route == CATALOG_ROUTE:
+            try:
+                self.require_profile()
+                self.send_json(HTTPStatus.OK, {"stations": [
+                    {key: value for key, value in station.items() if key != "tracks"}
+                    for station in self.managed_stations.list_stations()
+                ]})
+            except RelayError as error:
+                self.send_json(error.status, {"error": str(error)})
+            except (OSError, ValueError, sqlite3.Error):
+                self.send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "El catálogo no está disponible."})
+            return True
         return False
 
     def do_GET(self):
@@ -449,7 +471,7 @@ class RadioHandler(SimpleHTTPRequestHandler):
     def log_request(self, code="-", size="-"):
         route = getattr(self, "path", "").partition("?")[0]
         # A connected phone produces many small state requests.
-        if route in RELAY_ROUTES and code in (HTTPStatus.OK, HTTPStatus.NO_CONTENT):
+        if (route in RELAY_ROUTES or route == CATALOG_ROUTE) and code in (HTTPStatus.OK, HTTPStatus.NO_CONTENT):
             return
         self.log_message('"%s %s %s" %s %s', self.command or "", route, self.request_version, str(code), str(size))
 
@@ -462,15 +484,15 @@ class RadioHandler(SimpleHTTPRequestHandler):
         self.private_response = False
         self.revalidate_ui = False
         path = Path(self.translate_path(self.path))
+        relative = path.relative_to(self.directory).as_posix()
+        if relative == MANIFEST_PATH:
+            return self.send_manifest(path)
         if not self.public_path_allowed(path):
             self.send_error(HTTPStatus.NOT_FOUND)
             return None
-        relative = path.relative_to(self.directory).as_posix()
         if private_file(relative):
             try:
-                if relative == MANIFEST_PATH:
-                    self.require_profile()
-                elif not self.media_authorized():
+                if not self.media_authorized():
                     raise RelayError(HTTPStatus.UNAUTHORIZED, "Inicia sesión para entrar en Radio VI.")
             except RelayError as error:
                 self.send_json(error.status, {"error": str(error)})
@@ -518,6 +540,27 @@ class RadioHandler(SimpleHTTPRequestHandler):
         self.send_header("Last-Modified", modified)
         self.end_headers()
         return audio
+
+    def send_manifest(self, path):
+        try:
+            self.require_profile()
+            stations = self.managed_stations.list_stations()
+            has_base = self.public_path_allowed(path)
+            if not stations:
+                if has_base:
+                    self.private_response = True
+                    return super().send_head()
+                self.send_error(HTTPStatus.NOT_FOUND)
+                return None
+            manifest = json.loads(path.read_text(encoding="utf-8-sig")) if has_base else {}
+            if not isinstance(manifest, dict):
+                raise ValueError("El catálogo base no es válido.")
+            self.send_json(HTTPStatus.OK, {**manifest, **{station["id"]: station["tracks"] for station in stations}})
+        except RelayError as error:
+            self.send_json(error.status, {"error": str(error)})
+        except (OSError, ValueError, sqlite3.Error):
+            self.send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "El catálogo no está disponible."})
+        return None
 
     def copyfile(self, source, outputfile):
         try:

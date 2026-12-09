@@ -8,12 +8,15 @@ from pathlib import Path, PurePosixPath
 import re
 from shutil import which
 from socket import create_connection
+import sqlite3
 import subprocess
 import sys
 from time import monotonic, sleep, time_ns
 from urllib.error import HTTPError
 from urllib.parse import quote, unquote
 from urllib.request import Request, urlopen
+
+from managed_stations import ManagedStations
 
 
 ROOT = Path(__file__).resolve().parent
@@ -77,19 +80,27 @@ def audio_samples(catalog):
 
 def read_catalog():
     try:
-        catalog = (ROOT / MEDIA / "manifest.json").read_bytes()
+        try:
+            catalog = (ROOT / MEDIA / "manifest.json").read_bytes()
+        except FileNotFoundError:
+            catalog = b"{}"
         samples = audio_samples(json.loads(catalog))
-    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        if not samples:
+            for path in ManagedStations(ROOT).audio_paths():
+                if path.resolve() == path and path.is_file() and path.stat().st_size >= 64:
+                    samples.append(quote(path.relative_to(ROOT / MEDIA).as_posix(), safe="/"))
+                    break
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, sqlite3.Error):
         raise LaunchError("No se pudo leer el catálogo de música de Radio VI.") from None
     return catalog, samples
 
 
 def legacy_server_matches():
     try:
-        catalog, _ = read_catalog()
+        catalog = (ROOT / MEDIA / "manifest.json").read_bytes()
         with urlopen(f"{LOCAL}/{MEDIA}manifest.json", timeout=2) as response:
             return response.read(len(catalog) + 1) == catalog
-    except (OSError, ValueError, LaunchError):
+    except (OSError, ValueError):
         return False
 
 

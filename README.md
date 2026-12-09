@@ -31,7 +31,7 @@ La reproducción usa los archivos locales del juego. Las descripciones de GTA 6 
 
 ## Acceso privado y servidor
 
-[GitHub Pages](https://impaul17.github.io/radio-vi/) aloja la interfaz. El servidor del PC, en el origen HTTPS indicado en `RADIO_MEDIA_URL`, exige una sesión para leer el catálogo y obtener acceso al audio. También conecta la pestaña de Radio VI con el móvil emparejado. La sesión web se guarda en la pestaña que inició sesión.
+[GitHub Pages](https://impaul17.github.io/radio-vi/) aloja la interfaz. El servidor del PC, en el origen HTTPS indicado en `RADIO_MEDIA_URL`, exige una sesión para leer el catálogo y obtener acceso al audio. También conecta la pestaña de Radio VI con el móvil emparejado. La sesión se conserva en el navegador hasta que caduque o la cierres. Cuando toca volver a entrar, se abre el teclado de la última cuenta. Pulsa **Atrás** para usar otra.
 
 En Windows, abre **Radio VI.exe** desde `dist/`. Pulsa **Usuarios**, escribe el nombre y un PIN de cuatro cifras, y pulsa **Crear usuario**. Desde el mismo panel puedes cambiar un PIN o retirar el acceso. Los PIN se guardan como hashes. Si alguien olvida el suyo, selecciona su cuenta y usa **Recuperar por correo**. Introduce la dirección que te haya indicado, revisa el borrador y envíalo desde tu aplicación de correo. El enlace caduca en una hora y sirve una sola vez. Las cuentas y las selecciones se guardan en `%LOCALAPPDATA%/Radio VI/accounts.sqlite3`.
 
@@ -39,7 +39,13 @@ Para entrar en la web, escribe tu usuario e introduce tu PIN con el teclado num�
 
 Usa **Encender** y **Apagar** para controlar el servidor y el túnel de Cloudflare. El lanzador actualiza `RADIO_MEDIA_URL` con la sesión de Git cuando cambia el túnel. También puedes arrancarlo con `python "Lanzar Radio VI.py"`.
 
-Para trasladar el servidor al portátil, copia el proyecto, `media/` y la base de cuentas a sus ubicaciones equivalentes con el servidor apagado. El portátil necesita Python, Git con acceso al repositorio y Cloudflare Tunnel.
+## Gestionar radios
+
+Abre **Gestionar radios** en el lanzador, elige una sección y una portada cuadrada de 1500 × 1500. Al publicar, se guarda un PNG numerado en `media/logos/png/` y un WebP de 384 × 384 en `assets/covers/`. La emisora y su lista aparecen en las pestañas abiertas de Radio VI mediante el catálogo del servidor. El aviso incluye una acción para sintonizarla.
+
+Puedes importar canciones, álbumes y listas públicas de Spotify, vídeos y listas de YouTube o archivos de audio locales. Spotify aporta los datos visibles y el enlace de cada pista. Usa **Vincular audio** para asociar un archivo local. En YouTube puedes habilitar la importación de audio cuando corresponda. Las pistas con enlace se abren desde **Listas** en el proveedor. Las importaciones de audio usan FFmpeg y, para YouTube, yt-dlp. El catálogo administrado se guarda en `media/radio-local/managed-stations.sqlite3`.
+
+Para trasladar el servidor al portátil, copia el proyecto, `media/` y la base de cuentas a sus ubicaciones equivalentes con el servidor apagado. Incluye las portadas administradas de `assets/covers/` junto con el catálogo y el audio de `media/`. El portátil necesita Python, Git con acceso al repositorio y Cloudflare Tunnel.
 
 ## Tipografía
 

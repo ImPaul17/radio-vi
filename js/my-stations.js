@@ -34,7 +34,7 @@ function stationRow(station, actions) {
   cover.alt = "";
   cover.width = 42;
   cover.height = 42;
-  cover.src = new URL(`../${station.cover}`, import.meta.url);
+  cover.src = new URL(station.cover, new URL("../", import.meta.url));
   cover.draggable = false;
 
   const caption = document.createElement("span");
@@ -245,6 +245,13 @@ export function createMyStationsEditor({ stations, getSelected, onViewChange, on
   orderList.addEventListener("dragend", clearDrag);
   return {
     open, close, moveFocus,
+    addStations(added) {
+      for (const station of added) {
+        catalog.set(station.id, station);
+        searchKeys.set(station.id, searchKey(`${station.name} ${station.section}`));
+      }
+      if (!panel.hidden && !saving) renderResults();
+    },
     isOpen: () => !panel.hidden,
     activateFocus: () => document.activeElement?.click(),
   };

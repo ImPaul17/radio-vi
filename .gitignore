@@ -1,6 +1,8 @@
 # Archivos locales del juego y otros medios importados.
 /media/
 /private/
+# Las portadas nuevas se sirven desde el catálogo local. Las portadas ya versionadas siguen en Git.
+/assets/covers/[0-9]*-*.webp
 *.rpf
 *.ttpf
 *.awc

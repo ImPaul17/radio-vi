@@ -14,6 +14,10 @@ function hasPremiere(track) {
     Number.isFinite(Date.parse(track.premiere));
 }
 
+function hasProviderLink(track) {
+  return typeof track?.externalUrl === "string" && /^https:\/\/(?:open\.spotify\.com|www\.youtube\.com)\//.test(track.externalUrl);
+}
+
 async function loadLibrary() {
   try {
     const response = await serviceFetch(new URL("manifest.json", mediaDirectory), {
@@ -23,17 +27,18 @@ async function loadLibrary() {
     if (response.ok) {
       const manifest = await response.json();
       return Object.fromEntries(Object.entries(manifest ?? {}).filter(([, tracks]) => (
-        Array.isArray(tracks) && tracks.length && tracks.every((track) => hasAudioSource(track) || hasPremiere(track))
+        Array.isArray(tracks) && tracks.length && tracks.every((track) => hasAudioSource(track) || hasPremiere(track) || hasProviderLink(track))
       )));
     }
   } catch {
     // The local media directory may be missing on a fresh checkout.
   }
-  return {};
+  return null;
 }
 
 async function hasAudio(manifest, stationIds = Object.keys(manifest)) {
-  const paths = stationIds.map((id) => manifest[id]?.find(hasAudioSource)?.src).filter(Boolean).slice(0, 3);
+  const paths = [...new Set([...stationIds, ...Object.keys(manifest)])]
+    .map((id) => manifest[id]?.find(hasAudioSource)?.src).filter(Boolean).slice(0, 3);
   const signal = AbortSignal.timeout(availabilityTimeout);
   try {
     await Promise.any(paths.map(async (path) => {
@@ -86,12 +91,21 @@ export function createRadioPlayer({ audio, tune, stationIds, onChange, onUpdate 
   tune.src = new URL("tune.wav", mediaDirectory);
 
   const ready = loadLibrary().then(async (manifest) => {
-    library = manifest;
-    const available = await hasAudio(manifest, stationIds);
+    library = manifest ?? {};
+    const available = await hasAudio(library, stationIds);
     if (requestedStation) playStation(requestedStation);
     onUpdate();
     return available;
   });
+
+  async function refreshLibrary() {
+    const manifest = await loadLibrary();
+    if (!manifest) return false;
+    library = manifest;
+    queues.clear();
+    onUpdate();
+    return true;
+  }
 
   function updateCaption() {
     if (!requestedStation) return;
@@ -156,7 +170,7 @@ export function createRadioPlayer({ audio, tune, stationIds, onChange, onUpdate 
     if (!playlist?.some(hasAudioSource)) {
       audio.pause();
       ++playRequest;
-      showTrack("Audio no disponible");
+      showTrack(playlist?.some(hasProviderLink) ? "Abre una pista desde Listas" : "Audio no disponible");
       return null;
     }
     return playlist;
@@ -383,5 +397,5 @@ export function createRadioPlayer({ audio, tune, stationIds, onChange, onUpdate 
     });
   }
 
-  return { ready, playStation, pause, playTune, getPlayback, playQueueEntry, stepQueue, seek, setShuffle };
+  return { ready, refreshLibrary, playStation, pause, playTune, getPlayback, playQueueEntry, stepQueue, seek, setShuffle };
 }

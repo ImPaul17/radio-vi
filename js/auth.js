@@ -40,6 +40,8 @@ let recoveryToken = "";
 let submitting = false;
 let verificationLength = 4;
 let stopLoginGamepad;
+const rememberedUsernameKey = "radio-vi-last-username";
+const pinFormatError = "No se pudo preparar el teclado. Vuelve a pulsar Continuar.";
 const mobileNoticeKey = "radio-vi-mobile-notice";
 const mobileDevice = navigator.userAgentData?.mobile === true || /iPhone|iPod|Android.*Mobile/i.test(navigator.userAgent) || (
   matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) <= 650
@@ -159,16 +161,42 @@ async function showUnavailable() {
   notice.classList.toggle("has-radio-font", await radioFontReady);
 }
 
-function showLogin(initialStep = "username") {
+function showLogin(initialStep = "username", error = "") {
   document.body.removeAttribute("data-loading-covers");
   login.hidden = false;
   void import("./radio-font.js");
-  showLoginStep(initialStep);
+  showLoginStep(initialStep, error);
   stopLoginGamepad = wireLoginGamepad(form, keypad);
+}
+
+async function showRememberedLogin() {
+  let remembered;
+  try {
+    remembered = localStorage.getItem(rememberedUsernameKey);
+  } catch {
+    // The username can still be entered normally if storage is blocked.
+  }
+  if (!remembered || remembered.length > usernameInput.maxLength) {
+    showLogin();
+    return;
+  }
+  usernameInput.value = username = remembered;
+  try {
+    verificationLength = await getPinLength(username);
+  } catch {
+    showLogin("username", pinFormatError);
+    return;
+  }
+  showLogin("verify");
 }
 
 async function enter(accountSession) {
   session = accountSession;
+  try {
+    localStorage.setItem(rememberedUsernameKey, accountSession.username);
+  } catch {
+    // Remembering the account is optional when storage is unavailable.
+  }
   login.hidden = true;
   stopLoginGamepad?.();
   recoveryToken = "";
@@ -210,6 +238,7 @@ function showLoginStep(nextStep, error = "") {
   keypad.show({
     ...details,
     title: verifying && verificationLength > 4 ? "Introduce tu PIN ANTIGUO" : details.title,
+    ...(verifying ? { hint: `Cuenta ${username}` } : {}),
     ...(step === "new" && recoveryToken ? { hint: "Recupera el acceso con un PIN de cuatro cifras." } : {}),
     length: verifying ? verificationLength : 4,
     allowLegacy: verifying,
@@ -264,7 +293,7 @@ form.addEventListener("submit", async (event) => {
     showLoginStep("verify");
   } catch {
     submitting = false;
-    showLoginStep("username", "No se pudo preparar el teclado. Vuelve a pulsar Continuar.");
+    showLoginStep("username", pinFormatError);
   }
 });
 
@@ -352,12 +381,15 @@ async function start() {
   try {
     await enter(await request("session"));
   } catch (error) {
-    if (error.status === 401) showLogin();
+    if (error.status === 401) await showRememberedLogin();
     else throw error;
   }
 }
 
 window.addEventListener("pageshow", confirmSession);
+window.addEventListener("radio-session-changed", () => {
+  if (session) location.reload();
+});
 window.addEventListener("pagehide", () => {
   if (!login.hidden) {
     recoveryToken = "";
