@@ -262,11 +262,9 @@ form.addEventListener("submit", async (event) => {
     verificationLength = await getPinLength(username);
     submitting = false;
     showLoginStep("verify");
-  } catch (error) {
+  } catch {
     submitting = false;
-    showLoginStep("username", error.status === 429
-      ? "Demasiadas consultas. Espera un poco y vuelve a pulsar Continuar."
-      : "No se pudo preparar el teclado. Vuelve a pulsar Continuar.");
+    showLoginStep("username", "No se pudo preparar el teclado. Vuelve a pulsar Continuar.");
   }
 });
 

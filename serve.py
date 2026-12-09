@@ -115,7 +115,6 @@ class LoginAttempts:
 
 
 class RadioHandler(SimpleHTTPRequestHandler):
-    pin_format_attempts = LoginAttempts()
     pin_recovery_attempts = LoginAttempts()
 
     def __init__(self, *args, relay, accounts, attempts, pin_attempts, allowed_files, media_paths, **kwargs):
@@ -355,7 +354,6 @@ class RadioHandler(SimpleHTTPRequestHandler):
             self.verify_pin(payload)
         elif self.path == "/api/pin/format":
             account = self.account_key(payload)
-            self.check_attempt(self.pin_format_attempts, account)
             self.send_json(HTTPStatus.OK, {"length": self.accounts.pin_length(account)})
         elif self.path == "/api/pin/migrate":
             self.migrate_pin(payload)
