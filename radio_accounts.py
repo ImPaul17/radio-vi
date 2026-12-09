@@ -15,6 +15,8 @@ from unicodedata import normalize
 
 PIN_ROUNDS = 600_000
 SESSION_AGE = 7 * 24 * 60 * 60
+RECOVERY_LINK_AGE = 60 * 60
+RECOVERY_LINK_BASE = "https://impaul17.github.io/radio-vi/#recovery="
 PIN_PATTERN = re.compile(r"[0-9]{4}")
 LEGACY_PIN_PATTERN = re.compile(r"[0-9]{6,12}")
 PIN_MIGRATION_REQUIRED = object()
@@ -97,6 +99,10 @@ class AccountStore:
                     pin_hash BLOB NOT NULL,
                     stations TEXT NOT NULL DEFAULT '[]'
                 );
+                CREATE TABLE IF NOT EXISTS account_aliases (
+                    alias TEXT PRIMARY KEY,
+                    account TEXT NOT NULL REFERENCES accounts(key) ON DELETE CASCADE
+                );
                 CREATE TABLE IF NOT EXISTS account_pin_lengths (
                     account TEXT PRIMARY KEY REFERENCES accounts(key) ON DELETE CASCADE,
                     salt BLOB NOT NULL,
@@ -108,6 +114,12 @@ class AccountStore:
                     expires INTEGER NOT NULL
                 );
                 CREATE INDEX IF NOT EXISTS sessions_by_account ON sessions(account);
+                CREATE TABLE IF NOT EXISTS pin_recoveries (
+                    account TEXT PRIMARY KEY REFERENCES accounts(key) ON DELETE CASCADE,
+                    digest BLOB NOT NULL UNIQUE,
+                    salt BLOB NOT NULL,
+                    expires INTEGER NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS media_key (
                     id INTEGER PRIMARY KEY CHECK (id = 1),
                     secret BLOB NOT NULL
@@ -133,8 +145,11 @@ class AccountStore:
         salt, digest = new_pin_credentials(pin)
         with self._connect() as db:
             result = db.execute(
-                "INSERT INTO accounts (key, username, salt, pin_hash) VALUES (?, ?, ?, ?) ON CONFLICT(key) DO NOTHING",
-                (key, name, salt, digest),
+                """
+                INSERT INTO accounts (key, username, salt, pin_hash)
+                SELECT ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM account_aliases WHERE alias = ?)
+                ON CONFLICT(key) DO NOTHING
+                """, (key, name, salt, digest, key),
             )
             if not result.rowcount:
                 raise ValueError("Ya existe un usuario con ese nombre.")
@@ -143,6 +158,14 @@ class AccountStore:
     def list_users(self):
         with self._connect() as db:
             return [row[0] for row in db.execute("SELECT username FROM accounts ORDER BY key")]
+
+    def resolve_key(self, key):
+        with self._connect() as db:
+            row = db.execute("""
+                SELECT account FROM account_aliases WHERE alias = ?
+                AND NOT EXISTS (SELECT 1 FROM accounts WHERE key = ?)
+            """, (key, key)).fetchone()
+        return row[0] if row else key
 
     def delete_user(self, username):
         _, key = username_key(username)
@@ -158,15 +181,31 @@ class AccountStore:
                 raise ValueError("No se encontró ese usuario.")
             self._record_pin_length(db, key, salt, len(pin))
             db.execute("DELETE FROM sessions WHERE account = ?", (key,))
+            db.execute("DELETE FROM pin_recoveries WHERE account = ?", (key,))
 
-    def pin_length(self, key):
+    def create_recovery_link(self, username):
+        _, key = username_key(username)
+        token = token_urlsafe(32)
+        digest = token_digest(token)
+        with self._connect() as db:
+            created = db.execute("""
+                INSERT INTO pin_recoveries (account, digest, salt, expires)
+                SELECT key, ?, salt, ? FROM accounts WHERE key = ?
+                ON CONFLICT(account) DO UPDATE SET digest = excluded.digest,
+                    salt = excluded.salt, expires = excluded.expires
+            """, (digest, int(time()) + RECOVERY_LINK_AGE, key))
+            if not created.rowcount:
+                raise ValueError("No se encontró ese usuario.")
+        return RECOVERY_LINK_BASE + token
+
+    def pin_length(self, key, *, default=4):
         with self._connect() as db:
             recorded = db.execute("""
                 SELECT lengths.length FROM accounts
                 JOIN account_pin_lengths AS lengths ON lengths.account = accounts.key AND lengths.salt = accounts.salt
                 WHERE accounts.key = ?
             """, (key,)).fetchone()
-        return recorded[0] if recorded else 4
+        return recorded[0] if recorded else default
 
     @staticmethod
     def _record_pin_length(db, key, salt, length):
@@ -214,7 +253,23 @@ class AccountStore:
         salt, expected = credentials
         return self._replace_pin(key, salt, expected, new_pin)
 
-    def _replace_pin(self, key, salt, expected, new_pin, *, session_digest=None):
+    def recover_pin(self, token, new_pin):
+        digest = token_digest(token)
+        if digest is None:
+            return None
+        with self._connect() as db:
+            credentials = db.execute("""
+                SELECT accounts.key, accounts.salt, accounts.pin_hash FROM accounts
+                JOIN pin_recoveries ON pin_recoveries.account = accounts.key
+                    AND pin_recoveries.salt = accounts.salt
+                WHERE pin_recoveries.digest = ? AND pin_recoveries.expires > ?
+            """, (digest, int(time()))).fetchone()
+        if credentials is None:
+            return None
+        key, salt, expected = credentials
+        return self._replace_pin(key, salt, expected, new_pin, recovery_digest=digest)
+
+    def _replace_pin(self, key, salt, expected, new_pin, *, session_digest=None, recovery_digest=None):
         new_salt, new_hash = new_pin_credentials(new_pin)
         new_token = token_urlsafe(32)
         new_digest = token_digest(new_token)
@@ -224,11 +279,17 @@ class AccountStore:
             updated = db.execute(f"""
                 UPDATE accounts SET salt = ?, pin_hash = ? WHERE key = ? AND salt = ? AND pin_hash = ?
                 AND (? IS NULL OR key = ({AUTHENTICATED_ACCOUNT}))
-            """, (new_salt, new_hash, key, salt, expected, session_digest, session_digest, now))
+                AND (? IS NULL OR EXISTS (
+                    SELECT 1 FROM pin_recoveries WHERE digest = ? AND account = accounts.key
+                        AND salt = accounts.salt AND expires > ?
+                ))
+            """, (new_salt, new_hash, key, salt, expected, session_digest, session_digest, now,
+                    recovery_digest, recovery_digest, now))
             if not updated.rowcount:
                 return None
             self._record_pin_length(db, key, new_salt, len(new_pin))
             db.execute("DELETE FROM sessions WHERE account = ?", (key,))
+            db.execute("DELETE FROM pin_recoveries WHERE account = ?", (key,))
             db.execute(
                 "INSERT INTO sessions (digest, account, expires) VALUES (?, ?, ?)",
                 (new_digest, key, now + SESSION_AGE),

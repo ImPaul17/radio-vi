@@ -8,7 +8,7 @@ const pinTitles = {
   confirm: "Confirma el PIN nuevo",
 };
 
-export function createAccountPanel({ getUsername, getPinLength, onVerifyPin, onChangePin, onLogout, onViewChange, onMove, onSelect }) {
+export function createAccountPanel({ getUsername, onVerifyPin, onChangePin, onLogout, onViewChange, onMove, onSelect }) {
   const panel = document.getElementById("account-panel");
   const name = document.getElementById("account-name");
   const options = document.getElementById("account-options");
@@ -29,8 +29,6 @@ export function createAccountPanel({ getUsername, getPinLength, onVerifyPin, onC
   let selected = 0;
   let busy = false;
   let pinStep;
-  let pinLookup;
-  let currentLength = 4;
   let currentPin = "";
   let newPin = "";
   options.style.setProperty("--guide-last", choices.length - 1);
@@ -73,26 +71,15 @@ export function createAccountPanel({ getUsername, getPinLength, onVerifyPin, onC
     const current = step === "current";
     keypad.show({
       title: pinTitles[step],
-      length: current ? currentLength : 4,
-      allowLegacy: current,
       autocomplete: current ? "current-password" : "new-password",
     });
     status.textContent = message;
     keypad.focus();
   }
 
-  async function openPinForm() {
+  function openPinForm() {
     options.hidden = true;
     change.setAttribute("aria-expanded", "true");
-    pinStep = "loading";
-    status.textContent = "Preparando el teclado…";
-    exit.focus({ preventScroll: true });
-    const lookup = getPinLength(getUsername());
-    pinLookup = lookup;
-    const length = await lookup;
-    if (pinLookup !== lookup) return;
-    pinLookup = undefined;
-    currentLength = length;
     showPinStep("current");
   }
 
@@ -105,7 +92,6 @@ export function createAccountPanel({ getUsername, getPinLength, onVerifyPin, onC
   function closePinForm(message = "") {
     clearPins();
     pinStep = undefined;
-    pinLookup = undefined;
     delete pinPanel.dataset.pinStep;
     pinPanel.hidden = true;
     options.hidden = false;

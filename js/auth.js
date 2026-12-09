@@ -36,6 +36,7 @@ let step = "username";
 let username = "";
 let previousPin = "";
 let newPin = "";
+let recoveryToken = "";
 let submitting = false;
 let verificationLength = 4;
 let stopLoginGamepad;
@@ -67,14 +68,10 @@ async function request(path, data) {
   return result;
 }
 
-export async function getPinLength(username) {
-  try {
-    const { length } = await request("pin/format", { username });
-    if (Number.isInteger(length) && length >= 6 && length <= 12) return length;
-  } catch {
-    // Keep the keypad available if the account's format cannot be retrieved.
-  }
-  return 4;
+async function getPinLength(username) {
+  const { length } = await request("pin/format", { username });
+  if (length === 4 || (Number.isInteger(length) && length >= 6 && length <= 12)) return length;
+  throw new Error("El servidor no pudo indicar la longitud del PIN.");
 }
 
 export async function saveStations(stations) {
@@ -162,11 +159,11 @@ async function showUnavailable() {
   notice.classList.toggle("has-radio-font", await radioFontReady);
 }
 
-function showLogin() {
+function showLogin(initialStep = "username") {
   document.body.removeAttribute("data-loading-covers");
   login.hidden = false;
   void import("./radio-font.js");
-  showLoginStep("username");
+  showLoginStep(initialStep);
   stopLoginGamepad = wireLoginGamepad(form, keypad);
 }
 
@@ -174,6 +171,7 @@ async function enter(accountSession) {
   session = accountSession;
   login.hidden = true;
   stopLoginGamepad?.();
+  recoveryToken = "";
   clearPinMigration();
   keypad.clear();
   form.reset();
@@ -210,6 +208,7 @@ function showLoginStep(nextStep, error = "") {
   const verifying = step === "verify";
   keypad.show({
     ...pinSteps[step],
+    ...(step === "new" && recoveryToken ? { hint: "Recupera el acceso con un PIN de cuatro cifras." } : {}),
     length: verifying ? verificationLength : 4,
     allowLegacy: verifying,
     autocomplete: verifying ? "current-password" : "new-password",
@@ -227,6 +226,11 @@ function backLoginStep() {
   newPin = "";
   if (step === "confirm") {
     showLoginStep("new");
+    return;
+  }
+  if (recoveryToken) {
+    recoveryToken = "";
+    location.reload();
     return;
   }
   clearPinMigration();
@@ -248,13 +252,20 @@ form.addEventListener("submit", async (event) => {
     errorText.textContent = "Introduce tu usuario.";
     return;
   }
-  errorText.textContent = "";
+  errorText.textContent = "Comprobando usuario…";
   submitting = true;
   continueButton.disabled = true;
   usernameInput.readOnly = true;
-  verificationLength = await getPinLength(username);
-  submitting = false;
-  showLoginStep("verify");
+  try {
+    verificationLength = await getPinLength(username);
+    submitting = false;
+    showLoginStep("verify");
+  } catch (error) {
+    submitting = false;
+    showLoginStep("username", error.status === 429
+      ? "Demasiadas consultas. Espera un poco y vuelve a pulsar Continuar."
+      : "No se pudo preparar el teclado. Vuelve a pulsar Continuar.");
+  }
 });
 
 async function completePin(pin) {
@@ -276,9 +287,10 @@ async function completePin(pin) {
   keypad.setBusy(true);
   pinStep.disabled = true;
   try {
-    const authenticated = migrating
-      ? await request("pin/migrate", { username, currentPin: previousPin, newPin })
-      : await request("login", { username, pin });
+    let authenticated;
+    if (recoveryToken) authenticated = await request("pin/recover", { token: recoveryToken, newPin });
+    else if (migrating) authenticated = await request("pin/migrate", { username, currentPin: previousPin, newPin });
+    else authenticated = await request("login", { username, pin });
     if (authenticated.migrationRequired) {
       previousPin = pin;
       verificationLength = pin.length;
@@ -286,13 +298,24 @@ async function completePin(pin) {
     } else await enter(authenticated);
   } catch (error) {
     if (!login.hidden) {
-      if (error.status === 401) playInvalidPin();
-      const message = error.status === 429 ? "Demasiados intentos. Prueba más tarde."
-        : [400, 401].includes(error.status) ? "Usuario o PIN incorrectos."
-          : migrating ? "No se pudo cambiar el PIN. Vuelve a identificarte."
-            : "No se pudo iniciar sesión. Inténtalo de nuevo.";
       clearPinMigration();
-      showLoginStep("verify", message);
+      if (recoveryToken) {
+        if (error.status === 410) {
+          recoveryToken = "";
+          playInvalidPin();
+          showLoginStep("username", "El enlace ya no es válido. Pide uno nuevo al administrador.");
+        } else {
+          showLoginStep("new", error.status === 429 ? "Demasiados intentos. Prueba más tarde."
+            : "No se pudo guardar el PIN. Vuelve a intentarlo.");
+        }
+      } else {
+        if (error.status === 401) playInvalidPin();
+        const message = error.status === 429 ? "Demasiados intentos. Prueba más tarde."
+          : [400, 401].includes(error.status) ? "Usuario o PIN incorrectos."
+            : migrating ? "No se pudo cambiar el PIN. Vuelve a identificarte."
+              : "No se pudo iniciar sesión. Inténtalo de nuevo.";
+        showLoginStep("verify", message);
+      }
     } else await showUnavailable();
   } finally {
     submitting = false;
@@ -319,6 +342,13 @@ async function start() {
     if (health.service !== "radio-vi" || !health.private || !health.ready) throw new Error("Radio no disponible.");
   }
   await showMobileNotice();
+  const recovery = /^#recovery=([A-Za-z0-9_-]{43})$/.exec(location.hash);
+  if (recovery) {
+    recoveryToken = recovery[1];
+    history.replaceState(history.state, "", location.pathname + location.search);
+    showLogin("new");
+    return;
+  }
   try {
     await enter(await request("session"));
   } catch (error) {
@@ -330,6 +360,7 @@ async function start() {
 window.addEventListener("pageshow", confirmSession);
 window.addEventListener("pagehide", () => {
   if (!login.hidden) {
+    recoveryToken = "";
     clearPinMigration();
     showLoginStep("username");
   }

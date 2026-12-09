@@ -2,6 +2,8 @@
 
 import argparse
 import ctypes
+from email.errors import HeaderParseError
+from email.headerregistry import Address
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 from queue import Empty, SimpleQueue
@@ -10,10 +12,12 @@ import sys
 from threading import Thread
 import tkinter as tk
 from tkinter import font, messagebox, simpledialog
+from urllib.parse import quote, urlencode
+import webbrowser
 
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageOps, ImageTk
 
-from radio_accounts import AccountStore, valid_pin
+from radio_accounts import AccountStore, username_key, valid_pin
 
 
 WIDTH, HEIGHT = 536, 346
@@ -112,7 +116,13 @@ class RadioPanel:
         self.canvas = tk.Canvas(window, width=width, height=height, bd=0, highlightthickness=0, bg=PILL)
         self.canvas.pack(fill="both", expand=True)
         self.draw_background(width, height)
+        self.logo = self.brand_image("radio-vi-logo-neon.png", "radio-vi-logo.png")
         self.draw_logo(family)
+        icon = self.brand_image("favicon.ico")
+        if icon:
+            window.iconphoto(True, *[
+                self.photo(ImageOps.pad(icon, (size, size), Image.Resampling.LANCZOS)) for size in (32, 48, 64)
+            ])
 
         self.indicator = self.canvas.create_oval(*self.coords(179, 154, 189, 164), outline="")
         state = tk.Label(window, textvariable=self.status_text, font=(family, -self.px(26), "bold"),
@@ -162,14 +172,25 @@ class RadioPanel:
         draw.line(self.coords(48, 258, 488, 258), fill="#655269", width=self.px(1))
         self.canvas.create_image(0, 0, image=self.photo(photo), anchor="nw")
 
+    def brand_image(self, *filenames):
+        bundle = Path(getattr(sys, "_MEIPASS", self.assets.parent)) / "assets"
+        for folder in dict.fromkeys((self.assets, bundle)):
+            for name in filenames:
+                try:
+                    with Image.open(folder / name) as source:
+                        image = source.convert("RGBA")
+                    if image.getbbox():
+                        return image.crop(image.getbbox())
+                except OSError:
+                    continue
+        return None
+
     def draw_logo(self, family):
-        try:
-            with Image.open(self.assets / "radio-vi-logo-neon.png") as source:
-                logo = source.convert("RGBA")
-            logo = logo.crop(logo.getbbox())
+        if self.logo:
+            logo = self.logo.copy()
             logo.thumbnail((self.px(275), self.px(102)), Image.Resampling.LANCZOS)
             self.canvas.create_image(*self.coords(268, 75), image=self.photo(logo))
-        except OSError:
+        else:
             self.canvas.create_text(*self.coords(268, 75), text="Radio VI", fill="#ffd2e6",
                                     font=(family, -self.px(59), "bold"))
 
@@ -324,6 +345,52 @@ class ResetPinDialog(simpledialog.Dialog):
         self.result = self.pin.get()
 
 
+def recovery_recipient(value):
+    if not value.isascii() or any(ord(char) < 32 or ord(char) == 127 for char in value):
+        raise ValueError("Introduce una dirección de correo válida.")
+    value = value.strip()
+    try:
+        address = Address(addr_spec=value)
+    except (ValueError, HeaderParseError, IndexError) as error:
+        raise ValueError("Introduce una dirección de correo válida.") from error
+    if not address.username or not address.domain or address.addr_spec != value:
+        raise ValueError("Introduce una dirección de correo válida.")
+    return address.addr_spec
+
+
+class RecoveryEmailDialog(simpledialog.Dialog):
+    def __init__(self, parent, username):
+        self.username = username
+        self.address = None
+        super().__init__(parent, "Recuperar PIN por correo")
+
+    def body(self, master):
+        tk.Label(master, text=f"Correo indicado por {self.username}").pack(anchor="w", pady=(0, 5))
+        self.email = tk.Entry(master, width=38)
+        self.email.pack(fill="x")
+        tk.Label(master, text="El enlace es de un solo uso y caduca en una hora.").pack(anchor="w", pady=(5, 0))
+        return self.email
+
+    def buttonbox(self):
+        buttons = tk.Frame(self)
+        tk.Button(buttons, text="Cancelar", command=self.cancel).pack(side="left", padx=5, pady=5)
+        tk.Button(buttons, text="Preparar borrador", command=self.ok, default="active").pack(side="right", padx=5, pady=5)
+        self.bind("<Return>", self.ok)
+        self.bind("<Escape>", self.cancel)
+        buttons.pack()
+
+    def validate(self):
+        try:
+            self.address = recovery_recipient(self.email.get())
+        except ValueError as error:
+            messagebox.showwarning("Correo de recuperación", str(error), parent=self)
+            return False
+        return True
+
+    def apply(self):
+        self.result = self.address
+
+
 class AccountsPanel:
     def __init__(self, radio, accounts, users):
         self.radio = radio
@@ -337,23 +404,34 @@ class AccountsPanel:
         self.window.protocol("WM_DELETE_WINDOW", self.close)
         self.username = tk.StringVar(self.window)
         self.pin = tk.StringVar(self.window)
+        self.search = tk.StringVar(self.window)
+        self.account_detail = tk.StringVar(self.window)
         self.feedback = tk.StringVar(self.window)
+        self.users = []
         self.body_type = (radio.family, -radio.px(17))
         self.label_type = (radio.family, -radio.px(18), "bold")
 
         panel = tk.Frame(self.window, bg=PILL, padx=radio.px(28), pady=radio.px(21))
         panel.pack(fill="both", expand=True)
         panel.grid_columnconfigure(1, weight=1)
-        self.label(panel, "USUARIOS", font=(radio.family, -radio.px(30), "bold")).grid(
-            row=0, column=0, columnspan=2, sticky="w"
-        )
-        self.label(panel, "Crea las cuentas que pueden escuchar Radio VI.", fg=SUBTITLE).grid(
+        panel.grid_rowconfigure(3, weight=1)
+        header = tk.Frame(panel, bg=PILL)
+        header.grid(row=0, column=0, columnspan=2, sticky="ew")
+        self.label(header, "USUARIOS", font=(radio.family, -radio.px(30), "bold")).pack(side="left")
+        if self.radio.logo:
+            logo = self.radio.logo.copy()
+            logo.thumbnail((radio.px(98), radio.px(38)), Image.Resampling.LANCZOS)
+            self.header_logo = ImageTk.PhotoImage(logo, master=self.window)
+            tk.Label(header, bg=PILL, image=self.header_logo, bd=0).pack(side="right")
+        self.label(panel, "Gestiona las cuentas y sus PIN de acceso.", fg=SUBTITLE).grid(
             row=1, column=0, columnspan=2, sticky="w", pady=(0, radio.px(17))
         )
 
-        self.label(panel, "CUENTAS", font=self.label_type).grid(row=2, column=0, columnspan=2, sticky="w")
+        self.label(panel, "Buscar cuenta").grid(row=2, column=0, sticky="w", padx=(0, radio.px(18)))
+        search_input = self.entry(panel, self.search)
+        search_input.grid(row=2, column=1, sticky="ew", ipady=radio.px(3))
         list_panel = tk.Frame(panel, bg=FIELD_BORDER, padx=1, pady=1)
-        list_panel.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(radio.px(5), 0))
+        list_panel.grid(row=3, column=0, columnspan=2, sticky="nsew", pady=(radio.px(5), 0))
         self.user_list = tk.Listbox(list_panel, height=4, exportselection=False, font=self.body_type,
                                     fg=TEXT, bg=FIELD, bd=0, highlightthickness=1,
                                     highlightbackground=FIELD, highlightcolor=FOCUS,
@@ -365,12 +443,16 @@ class AccountsPanel:
         self.user_list.configure(yscrollcommand=scroll.set)
 
         account_actions = tk.Frame(panel, bg=PILL)
-        account_actions.grid(row=4, column=0, columnspan=2, sticky="e", pady=(radio.px(8), radio.px(17)))
+        account_actions.grid(row=4, column=0, columnspan=2, sticky="ew", pady=(radio.px(5), radio.px(16)))
+        self.label(account_actions, textvariable=self.account_detail, fg=SUBTITLE).pack(anchor="w", pady=(0, radio.px(7)))
         self.reset_button = self.button(account_actions, "Cambiar PIN", self.reset_pin)
         self.reset_button.pack(side="left", padx=(0, radio.px(7)))
+        self.recover_button = self.button(account_actions, "Recuperar por correo", self.recover_pin)
+        self.recover_button.pack(side="left", padx=(0, radio.px(7)))
         self.delete_button = self.button(account_actions, "Eliminar", self.delete_user)
-        self.delete_button.pack(side="left")
+        self.delete_button.pack(side="right")
         self.user_list.bind("<<ListboxSelect>>", self.update_account_actions)
+        self.search.trace_add("write", self.filter_users)
 
         self.label(panel, "CUENTA NUEVA", font=self.label_type).grid(row=5, column=0, columnspan=2, sticky="w")
         self.label(panel, "Usuario").grid(row=6, column=0, sticky="w", padx=(0, radio.px(18)))
@@ -396,8 +478,8 @@ class AccountsPanel:
 
         self.show_users(users)
         self.window.update_idletasks()
-        width = min(radio.px(475), self.window.winfo_screenwidth())
-        height = self.window.winfo_reqheight()
+        width = min(max(radio.px(475), self.window.winfo_reqwidth()), self.window.winfo_screenwidth())
+        height = min(self.window.winfo_reqheight(), self.window.winfo_screenheight() - radio.px(48))
         left = radio.window.winfo_rootx() + (radio.window.winfo_width() - width) // 2
         top = radio.window.winfo_rooty() + (radio.window.winfo_height() - height) // 2
         left = max(0, min(left, self.window.winfo_screenwidth() - width))
@@ -406,7 +488,7 @@ class AccountsPanel:
         self.window.deiconify()
         dark_title_bar(self.window)
         self.window.grab_set()
-        username.focus_set()
+        (search_input if users else username).focus_set()
 
     def label(self, parent, text="", **options):
         options = {"font": self.body_type, "fg": TEXT, **options}
@@ -436,11 +518,32 @@ class AccountsPanel:
         return self.user_list.get(selection[0]) if selection else None
 
     def update_account_actions(self, _=None):
-        selected = self.selected_user() is not None
-        self.radio.style_button(self.reset_button, selected, primary=False)
-        self.radio.style_button(self.delete_button, selected, primary=False)
+        selected = self.selected_user()
+        for button in (self.reset_button, self.recover_button, self.delete_button):
+            self.radio.style_button(button, selected is not None, primary=False)
+        if selected is None:
+            self.account_detail.set("Selecciona una cuenta." if self.user_list.size() else "No hay cuentas en esta búsqueda.")
+            return
+        try:
+            length = self.accounts.pin_length(username_key(selected)[1], default=None)
+        except ACCOUNT_ERRORS:
+            self.account_detail.set("No se pudo consultar el formato del PIN.")
+            return
+        if length == 4:
+            self.account_detail.set("PIN de 4 cifras")
+        elif length:
+            self.account_detail.set(f"PIN anterior de {length} cifras · Cambio pendiente")
+        else:
+            self.account_detail.set("Formato del PIN por confirmar")
 
     def show_users(self, users, selected=None):
+        self.users = users
+        self.filter_users(selected=selected)
+
+    def filter_users(self, *_, selected=None):
+        selected = selected or self.selected_user()
+        query = self.search.get().strip().casefold()
+        users = [user for user in self.users if query in user.casefold()]
         self.user_list.delete(0, "end")
         if users:
             self.user_list.insert("end", *users)
@@ -462,6 +565,8 @@ class AccountsPanel:
             return
         try:
             self.accounts.create_user(username, pin)
+            username, _ = username_key(username)
+            self.search.set("")
             self.show_users(self.accounts.list_users(), username)
         except ACCOUNT_ERRORS as error:
             self.show_feedback(str(error), error=True)
@@ -483,7 +588,40 @@ class AccountsPanel:
         except ACCOUNT_ERRORS as error:
             self.show_feedback(str(error), error=True)
             return
+        self.update_account_actions()
         self.show_feedback(f"PIN actualizado para {username}.")
+
+    def recover_pin(self):
+        username = self.selected_user()
+        if username is None:
+            return
+        recipient = RecoveryEmailDialog(self.window, username).result
+        self.window.grab_set()
+        if not recipient:
+            return
+        try:
+            link = self.accounts.create_recovery_link(username)
+        except ACCOUNT_ERRORS as error:
+            self.show_feedback(str(error), error=True)
+            return
+        message = (f"Hola, {username}:\n\n"
+                   f"Usa este enlace para elegir tu nuevo PIN de Radio VI:\n{link}\n\n"
+                   "El enlace es de un solo uso y caduca en una hora. "
+                   "Si no solicitaste recuperar tu PIN, puedes ignorar este mensaje.")
+        email = urlencode({"subject": "Recupera tu acceso a Radio VI", "body": message}, quote_via=quote)
+        try:
+            opened = webbrowser.open(f"mailto:{quote(recipient, safe='@')}?{email}")
+        except (OSError, webbrowser.Error):
+            opened = False
+        if opened:
+            self.show_feedback("Borrador preparado. Revísalo y envíalo desde tu aplicación de correo.")
+        elif messagebox.askyesno("Correo de recuperación", "No se pudo abrir la aplicación de correo. "
+                                 "¿Copiar el enlace para enviarlo manualmente?", parent=self.window):
+            self.window.clipboard_clear()
+            self.window.clipboard_append(link)
+            self.show_feedback("Enlace copiado. Compártelo con la persona que solicitó el cambio.")
+        else:
+            self.show_feedback("No se pudo abrir la aplicación de correo.", error=True)
 
     def delete_user(self):
         username = self.selected_user()

@@ -22,6 +22,7 @@ export function createPinKeypad(host, { onComplete, onEdit }) {
   const slotContainer = host.querySelector(".radio-pin-slots");
   const keys = [...host.querySelectorAll(".radio-pin-key")];
   const erase = host.querySelector("[data-delete-pin]");
+  const submit = host.querySelector("[data-submit-pin]");
   const rows = Math.ceil(keys.length / columns);
   const slots = Array.from({ length: 12 }, () => {
     const slot = document.createElement("span");
@@ -33,7 +34,6 @@ export function createPinKeypad(host, { onComplete, onEdit }) {
   let length = 4;
   let allowLegacy = false;
   let busy = false;
-  let submission;
 
   function render() {
     const entered = input.value.length;
@@ -44,6 +44,7 @@ export function createPinKeypad(host, { onComplete, onEdit }) {
       slot.classList.toggle("is-next", index === entered);
     });
     erase.disabled = busy || entered === 0;
+    submit.disabled = busy || !(entered === length || (allowLegacy && entered > length && entered >= 6));
   }
 
   function clearGamepadFocus() {
@@ -51,7 +52,6 @@ export function createPinKeypad(host, { onComplete, onEdit }) {
   }
 
   function clear() {
-    clearTimeout(submission);
     input.value = "";
     clearGamepadFocus();
     render();
@@ -73,7 +73,6 @@ export function createPinKeypad(host, { onComplete, onEdit }) {
 
   function setBusy(value) {
     busy = value;
-    if (busy) clearTimeout(submission);
     host.setAttribute("aria-busy", String(busy));
     input.disabled = busy;
     for (const key of keys) key.disabled = busy;
@@ -86,18 +85,12 @@ export function createPinKeypad(host, { onComplete, onEdit }) {
 
   function update(value, digitPressed = false) {
     if (busy) return;
-    clearTimeout(submission);
     input.value = value.replace(/[^0-9]/g, "").slice(0, input.maxLength);
     const entered = input.value.length;
     input.setSelectionRange(entered, entered);
     render();
     if (digitPressed) playPinDigit();
     onEdit?.();
-    if (entered === length || (allowLegacy && entered > length && entered >= 6)) {
-      submission = setTimeout(() => {
-        if (!busy && !host.closest("[hidden]")) onComplete(input.value);
-      }, 160);
-    }
   }
 
   function editKey(key) {
@@ -147,6 +140,10 @@ export function createPinKeypad(host, { onComplete, onEdit }) {
   host.addEventListener("click", (event) => {
     const key = event.target.closest(".radio-pin-key");
     if (!key || key.disabled) return;
+    if (key === submit) {
+      onComplete(input.value);
+      return;
+    }
     editKey(key === erase ? "Backspace" : key.dataset.digit);
   });
   host.addEventListener("keydown", (event) => {
@@ -158,6 +155,7 @@ export function createPinKeypad(host, { onComplete, onEdit }) {
       move(direction);
     } else if (event.target === input && event.key === "Enter") {
       event.preventDefault();
+      submit.click();
     } else if (event.target !== input && (event.key === "Backspace" || /^[0-9]$/.test(event.key))) {
       event.preventDefault();
       editKey(event.key);

@@ -7,7 +7,7 @@ import { createVolumeControl } from "./volume.js";
 import { createSettingsControl } from "./settings.js";
 import { createControllerPairing } from "./controller-pairing.js";
 import { radioFontReady } from "./radio-font.js";
-import { session, changePin, getPinLength, logout, saveStations, verifyPin } from "./auth.js";
+import { session, changePin, logout, saveStations, verifyPin } from "./auth.js";
 import { createAccountPanel } from "./account.js";
 import { createMyStationsEditor } from "./my-stations.js";
 import { setPinSoundsEnabled } from "./pin-sounds.js";
@@ -145,7 +145,6 @@ const settingsControl = createSettingsControl({
 
 const accountPanel = createAccountPanel({
   getUsername: () => session.username,
-  getPinLength,
   onVerifyPin: verifyPin,
   onChangePin: changePin,
   onLogout: logout,

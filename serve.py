@@ -22,6 +22,7 @@ from radio_accounts import (
     CurrentPinMismatch,
     PIN_MIGRATION_REQUIRED,
     SESSION_AGE,
+    token_digest,
     username_key,
     valid_legacy_pin,
     valid_pin,
@@ -37,7 +38,8 @@ SESSION_COOKIE = "radio_vi_session"
 HEALTH_ROUTE = "/api/health"
 PLAYBACK_ORIGIN = "https://impaul17.github.io"
 ACCOUNT_ROUTES = frozenset((
-    "/api/login", "/api/logout", "/api/pin", "/api/pin/format", "/api/pin/migrate", "/api/pin/verify", "/api/stations",
+    "/api/login", "/api/logout", "/api/pin", "/api/pin/format", "/api/pin/migrate", "/api/pin/recover",
+    "/api/pin/verify", "/api/stations",
 ))
 HOST_RELAY_ROUTES = frozenset(("/controller/session", "/controller/poll", "/controller/close"))
 CORS_HEADERS = ("Authorization", "Content-Type", "Range", "If-Range")
@@ -114,6 +116,7 @@ class LoginAttempts:
 
 class RadioHandler(SimpleHTTPRequestHandler):
     pin_format_attempts = LoginAttempts()
+    pin_recovery_attempts = LoginAttempts()
 
     def __init__(self, *args, relay, accounts, attempts, pin_attempts, allowed_files, media_paths, **kwargs):
         self.relay = relay
@@ -260,13 +263,12 @@ class RadioHandler(SimpleHTTPRequestHandler):
         except ValueError:
             return self.client_address[0]
 
-    @staticmethod
-    def account_key(payload):
+    def account_key(self, payload):
         try:
             _, account = username_key(payload.get("username"))
-            return account
         except ValueError:
             return ""
+        return self.accounts.resolve_key(account)
 
     def check_attempt(self, attempts, account):
         if not attempts.allow(self.login_source(), account):
@@ -294,6 +296,17 @@ class RadioHandler(SimpleHTTPRequestHandler):
             raise RelayError(HTTPStatus.BAD_REQUEST, "El nuevo PIN debe tener 4 cifras.")
         self.check_attempt(self.pin_attempts, account)
         self.finish_login(self.accounts.migrate_pin(account, current_pin, new_pin))
+
+    def recover_pin(self, payload):
+        token, new_pin = payload.get("token"), payload.get("newPin")
+        if not valid_pin(new_pin):
+            raise RelayError(HTTPStatus.BAD_REQUEST, "El nuevo PIN debe tener 4 cifras.")
+        digest = token_digest(token)
+        self.check_attempt(self.pin_recovery_attempts, digest)
+        result = self.accounts.recover_pin(token, new_pin)
+        if result is None:
+            raise RelayError(HTTPStatus.GONE, "El enlace de recuperación no es válido o ha caducado.")
+        self.finish_login(result)
 
     def current_pin_request(self, payload):
         profile = self.require_profile()
@@ -346,6 +359,8 @@ class RadioHandler(SimpleHTTPRequestHandler):
             self.send_json(HTTPStatus.OK, {"length": self.accounts.pin_length(account)})
         elif self.path == "/api/pin/migrate":
             self.migrate_pin(payload)
+        elif self.path == "/api/pin/recover":
+            self.recover_pin(payload)
         else:
             self.require_profile()
             try:

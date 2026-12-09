@@ -30,6 +30,7 @@
           <input name="username" type="text" autocomplete="username" autocapitalize="none" maxlength="32" required>
         </label>
         <button class="radio-login-action" id="login-continue" type="submit"><img class="controller-symbol" src="assets/controller-cross.png" alt="" width="25" height="25" draggable="false"> Continuar</button>
+        <p class="radio-login-help">Si olvidaste tu PIN, pide al administrador un enlace de recuperación.</p>
       </div>
       <fieldset class="radio-login-step radio-pin-step" id="login-pin-step" hidden disabled>
         <div id="login-pin-keypad" data-pin-keypad></div>
@@ -59,6 +60,7 @@
       <button type="button" class="radio-pin-key" data-digit="9">9</button>
       <button type="button" class="radio-pin-key" data-delete-pin aria-label="Borrar último número"><span aria-hidden="true">⌫</span></button>
       <button type="button" class="radio-pin-key" data-digit="0">0</button>
+      <button type="button" class="radio-pin-key" data-submit-pin aria-label="Confirmar PIN" disabled><img class="controller-symbol" src="assets/controller-cross.png" alt="" width="25" height="25" draggable="false"></button>
     </div>
   </template>
   <section class="radio-unavailable" id="radio-unavailable" role="alert" hidden>
