@@ -206,8 +206,10 @@ function showLoginStep(nextStep, error = "") {
     return;
   }
   const verifying = step === "verify";
+  const details = pinSteps[step];
   keypad.show({
-    ...pinSteps[step],
+    ...details,
+    title: verifying && verificationLength > 4 ? "Introduce tu PIN ANTIGUO" : details.title,
     ...(step === "new" && recoveryToken ? { hint: "Recupera el acceso con un PIN de cuatro cifras." } : {}),
     length: verifying ? verificationLength : 4,
     allowLegacy: verifying,
