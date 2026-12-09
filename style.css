@@ -677,53 +677,67 @@ html[data-mobile-radio] body[data-playlist-open] :is(.song-skip, #menu-exit) { m
   .volume-panel, .settings-dialog[open] { animation: none; }
 }
 
-.station-announcement[hidden] { display: none; }
 .station-announcement {
   position: fixed;
-  z-index: 5;
-  inset-inline-start: clamp(14px, 3vw, 42px);
-  inset-block-end: clamp(76px, 13vh, 132px);
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) 24px;
-  grid-template-areas: "cover copy close" "cover tune close";
-  align-items: center;
-  gap: 5px 13px;
-  width: min(390px, calc(100vw - 28px));
-  padding: 11px;
+  inset: 0;
+  margin: auto;
+  width: min(640px, 100% - 24px);
+  max-height: calc(100dvh - 24px);
+  padding: clamp(12px, 3vh, 28px);
   color: #fff;
-  background: linear-gradient(125deg, #261e29df, #312239ad);
-  border: 1px solid #fff5;
-  border-inline-start: 3px solid #ffaccd;
-  box-shadow: 0 8px 26px #0007;
-  backdrop-filter: blur(18px);
-  animation: station-announcement-appear 230ms ease-out both;
+  background: transparent;
+  border: 0;
+  text-align: center;
+  -webkit-text-stroke: 2px #000;
+  paint-order: stroke fill;
 }
-.station-announcement img {
-  grid-area: cover;
-  width: clamp(68px, 12vw, 96px);
+.station-announcement[open] {
+  display: grid;
+  justify-items: center;
+  gap: clamp(6px, 2vh, 18px);
+  animation: station-announcement-appear 260ms ease-out both;
+}
+.station-announcement::backdrop {
+  background: #100e1980;
+  backdrop-filter: blur(22px);
+}
+.announcement-cover {
+  width: min(100%, 70vw, 44dvh, 384px);
   height: auto;
   aspect-ratio: 1;
   object-fit: cover;
-  background: #28212d;
+  border: 3px solid #fff;
+  box-shadow: 0 12px 40px #0007;
 }
-.announcement-copy { grid-area: copy; align-self: end; min-width: 0; }
-.announcement-copy p { margin: 0; }
-.announcement-section { color: #ffc9df; font-size: .82rem; letter-spacing: .05em; text-transform: uppercase; }
-.announcement-title { font-size: clamp(1.25rem, 3.2vw, 1.65rem); line-height: 1.08; overflow-wrap: anywhere; }
-.announcement-tune {
-  grid-area: tune;
-  align-self: start;
-  justify-self: start;
-  padding: 2px 6px;
-  border: 1px solid #fff7;
+.announcement-section {
+  margin: 0;
+  font-size: clamp(1.05rem, 3vw, 1.55rem);
+  line-height: 1.15;
   text-transform: uppercase;
 }
-.announcement-close { grid-area: close; align-self: start; font-size: 1.25rem; line-height: 24px; }
-.station-announcement button:is(:hover, :focus-visible) { background: #fff2; }
+.announcement-title {
+  margin: 0;
+  font-size: clamp(2.15rem, 6vw, 4rem);
+  line-height: .96;
+  -webkit-text-stroke-width: 3px;
+  overflow-wrap: anywhere;
+}
+.announcement-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px clamp(14px, 4vw, 30px);
+}
+.announcement-actions button {
+  min-height: 44px;
+  padding-inline: 5px;
+  font-size: clamp(1rem, 3vw, 1.25rem);
+  text-transform: uppercase;
+}
 @keyframes station-announcement-appear {
-  from { opacity: 0; transform: translateX(-16px); }
-  to { opacity: 1; transform: translateX(0); }
+  from { opacity: 0; transform: translateY(8px) scale(.98); }
+  to { opacity: 1; transform: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .station-announcement { animation: none; }
+  .station-announcement[open] { animation: none; }
 }

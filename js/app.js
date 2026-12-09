@@ -15,9 +15,9 @@ import { createStationAnnouncement, fetchManagedStations, watchManagedStations }
 
 const $ = (id) => document.getElementById(id);
 const allStations = [
-  ...extraRadioShelf.map((station) => ({ ...station, section: "Extra Radio" })),
-  ...radioShelf.map((station) => ({ ...station, section: "Radio" })),
-  ...demandShelf.map((station) => ({ ...station, section: "Bajo Demanda" })),
+  ...extraRadioShelf.map((station) => ({ ...station, mode: station.section, section: "Extra Radio" })),
+  ...radioShelf.map((station) => ({ ...station, mode: station.section, section: "Radio" })),
+  ...demandShelf.map((station) => ({ ...station, mode: station.section, section: "Bajo Demanda" })),
 ];
 const catalogById = new Map(allStations.map((station) => [station.id, station]));
 const shelves = { my: personalShelf(session.stations), extra: [...extraRadioShelf], radio: [...radioShelf], demand: [...demandShelf] };
@@ -177,7 +177,10 @@ const myStationsEditor = createMyStationsEditor({
   },
 });
 
-const announceStation = createStationAnnouncement((station) => {
+const announcements = createStationAnnouncement((station) => {
+  if (settingsControl.isOpen()) settingsControl.close();
+  volumeControl.close();
+  playbackBar.close();
   const previous = currentStation()?.id;
   mode = station.mode;
   positions[mode] = shelves[mode].findIndex(({ id }) => id === station.id);
@@ -205,9 +208,22 @@ async function updateManagedStations(announce = false) {
   if (announce) {
     for (const station of added) {
       void loadCover(station);
-      announceStation(station);
+      announcements.show(station);
     }
     render();
+  }
+}
+
+function announceNewBuiltInStations() {
+  for (const station of allStations.filter(({ announce }) => announce)) {
+    const key = `radio-vi-announcement:${session.username}:${station.id}`;
+    try {
+      if (localStorage.getItem(key)) continue;
+      localStorage.setItem(key, "seen");
+    } catch {
+      // The announcement can still be shown for the current visit.
+    }
+    announcements.show(station);
   }
 }
 
@@ -549,6 +565,7 @@ wireControls({
   subscribeRemoteGamepad: controllerPairing.subscribeGamepad,
   gridNavigation: (context) => context.startsWith("account-pin-"),
   getContext() {
+    if (announcements.isOpen()) return "announcement";
     if (accountPanel.isOpen()) return accountPanel.getKeypadContext() ?? "account";
     if (myStationsEditor.isOpen()) return "my-stations";
     if (settingsControl.isOpen() && controllerPairing.isOpen()) return "controller-pairing";
@@ -564,6 +581,7 @@ wireControls({
     const navigation = navigationActions[action];
     const rightStickVertical = action === "modeUp" ? -1 : action === "modeDown" ? 1 : 0;
     const menuDirection = navigation?.playlist ?? rightStickVertical;
+    if (announcements.isOpen()) return announcements.handleAction(action, menuDirection);
     const subview = activeSettingsSubview();
     if (subview) {
       if (source === "keyboard") return false;
@@ -629,7 +647,8 @@ Promise.all([initialCatalogue.then(preloadCovers), player.ready]).then(([, avail
   document.body.toggleAttribute("data-radio-unavailable", !available);
   unavailableNotice.hidden = available;
   document.body.removeAttribute("data-loading-covers");
-  if (!available) showNoticeLettering();
+  if (available) announceNewBuiltInStations();
+  else showNoticeLettering();
   watchManagedStations(async () => {
     await updateManagedStations(catalogueLoaded);
     catalogueLoaded = true;

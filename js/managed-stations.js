@@ -40,36 +40,49 @@ export function createStationAnnouncement(tuneStation) {
   const cover = document.getElementById("announcement-cover");
   const section = document.getElementById("announcement-section");
   const title = document.getElementById("announcement-title");
+  const tune = document.getElementById("announcement-tune");
+  const close = document.getElementById("announcement-close");
   const pending = [];
   let current;
-  let timer;
 
-  function schedule() {
-    clearTimeout(timer);
-    timer = setTimeout(() => {
-      if (panel.matches(":focus-within, :hover")) schedule();
-      else advance();
-    }, 14000);
-  }
-
-  function advance() {
-    clearTimeout(timer);
+  function showNext() {
     current = pending.shift();
-    panel.hidden = !current;
     if (!current) return;
     cover.src = current.cover;
     section.textContent = `Nueva emisora · ${current.section}`;
     title.textContent = current.name;
-    schedule();
+    panel.showModal();
+    tune.focus({ preventScroll: true });
   }
 
-  document.getElementById("announcement-close").addEventListener("click", advance);
-  document.getElementById("announcement-tune").addEventListener("click", () => {
-    if (current) tuneStation(current);
-    advance();
+  function dismiss(shouldTune = false) {
+    const station = current;
+    panel.close();
+    if (shouldTune) tuneStation(station);
+    showNext();
+  }
+
+  close.addEventListener("click", () => dismiss());
+  tune.addEventListener("click", () => dismiss(true));
+  panel.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    dismiss();
   });
-  return (station) => {
-    pending.push(station);
-    if (!current) advance();
+
+  return {
+    show(station) {
+      pending.push(station);
+      if (!current) showNext();
+    },
+    isOpen: () => panel.open,
+    handleAction(action, direction) {
+      if (action === "exitMenu") close.click();
+      else if (action === "confirm" || action === "cross") {
+        (document.activeElement === close ? close : tune).click();
+      } else if (direction) {
+        (direction < 0 ? tune : close).focus({ preventScroll: true });
+      }
+      return true;
+    },
   };
 }
