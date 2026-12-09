@@ -1,6 +1,6 @@
 # Radio VI
 
-Selector web con 24 emisoras en **Radio**, The Sniper of La Perle en **Bajo Demanda**, y Los Diozes FM, Huelintown FM, Boom-Bap Rap, Palmeo FM, Hybrid.2000 y FU Soundz en **Extra Radio**. Las listas de todas las emisoras mantienen el orden del catálogo. Usa HTML, CSS y JavaScript, sin paso de compilación.
+Selector web con 24 emisoras en **Radio**, The Sniper of La Perle en **Bajo Demanda**, y Los Diozes FM, Huelintown FM, Boom-Bap Rap, Palmeo FM, Hybrid.2000, FU Soundz y STARLINE ∞ en **Extra Radio**. Las listas de todas las emisoras mantienen el orden del catálogo. Usa HTML, CSS y JavaScript, sin paso de compilación.
 
 ## Abrir en local
 
@@ -41,11 +41,7 @@ Usa **Encender** y **Apagar** para controlar el servidor y el túnel de Cloudfla
 
 ## Gestionar emisoras
 
-Abre **Gestionar emisoras** en el lanzador. **Publicadas** muestra las emisoras agrupadas en Radio, Extra Radio y Bajo Demanda. En **Nueva emisora**, elige una sección y una portada cuadrada de 1500 × 1500. Al publicar, se guarda un PNG numerado en `media/logos/png/` y un WebP de 384 × 384 en `assets/covers/`. La emisora y su lista aparecen en las pestañas abiertas de Radio VI mediante el catálogo del servidor. El aviso incluye una acción para sintonizarla.
-
-Puedes importar canciones, álbumes y listas públicas de Spotify, vídeos y listas de YouTube o archivos de audio locales. **Importar con audio** lee todas las filas visibles de una playlist de Spotify y conserva su orden. Para listas largas, abre la vista pública en segundo plano con Microsoft Edge o Chrome. También puedes abrir un CSV exportado con las columnas `Track URI`, `Track Name`, `Artist Name(s)` y `Duration (ms)`.
-
-El lanzador busca las grabaciones en YouTube Music y YouTube, comprueba título, intérprete, versión y duración, y descarga las coincidencias con yt-dlp y FFmpeg. Selecciona una pista sin audio para ver el motivo. **Reintentar pendientes** conserva los archivos ya descargados. El catálogo administrado se guarda en `media/radio-local/managed-stations.sqlite3`.
+Abre **Gestionar emisoras** en el lanzador para consultar las emisoras agrupadas en Radio, Extra Radio y Bajo Demanda. Las emisoras propias de la web se registran en `js/station-shelves.js`, con sus pistas de audio local en `media/radio-local/manifest.json`. El listado también muestra las emisoras administradas que estén en `media/radio-local/managed-stations.sqlite3`.
 
 Para trasladar el servidor al portátil, copia el proyecto, `media/` y la base de cuentas a sus ubicaciones equivalentes con el servidor apagado. Incluye las portadas administradas de `assets/covers/` junto con el catálogo y el audio de `media/`. El portátil necesita Python, Git con acceso al repositorio y Cloudflare Tunnel.
 
