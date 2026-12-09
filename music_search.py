@@ -19,7 +19,10 @@ def _entry(result):
     names = [entry["name"] for entry in artists if isinstance(entry, dict) and isinstance(entry.get("name"), str)]
     if not names:
         return None
-    candidate = {"id": identifier, "title": title, "artist": ", ".join(names), "duration": result.get("duration_seconds")}
+    candidate = {"id": identifier, "title": title, "artist": ", ".join(names),
+                 "duration": result.get("duration_seconds")}
+    if result.get("resultType") == "song":
+        candidate["catalogSong"] = True
     if isinstance(result.get("isExplicit"), bool):
         candidate["explicit"] = result["isExplicit"]
     return candidate

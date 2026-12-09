@@ -11,7 +11,8 @@ from urllib.parse import urlsplit
 
 from PIL import Image, ImageOps, ImageTk
 
-from station_import import discard_tracks, import_tracks
+from spotify_catalog import is_spotify_source
+from station_import import discard_tracks, import_tracks, retry_spotify_audio
 
 
 BACKGROUND = "#211925"
@@ -23,18 +24,28 @@ SOFT = "#efe1e9"
 SECTIONS = {"Radio": "radio", "Extra Radio": "extra", "Bajo Demanda": "demand"}
 SECTION_TITLES = {key: title for title, key in SECTIONS.items()}
 AUDIO_TYPES = (("Archivos de audio", "*.m4a *.mp3 *.flac *.wav *.ogg *.opus *.aac *.wma *.aiff"), ("Todos los archivos", "*.*"))
+IMPORT_TYPES = (AUDIO_TYPES[0], ("Listas CSV de Spotify", "*.csv"), AUDIO_TYPES[1])
 
 
 def spotify_source(link):
+    if not is_spotify_source(link):
+        return None
     try:
         url = urlsplit(link)
     except ValueError:
         return None
-    if url.scheme != "https" or url.hostname != "open.spotify.com":
-        return None
-    parts = url.path.strip("/").split("/")
-    if len(parts) == 3 and parts[0].startswith("intl-"):
-        parts = parts[1:]
+    if url.scheme == "spotify":
+        parts = url.path.split(":")
+    elif url.hostname in {"open.spotify.com", "play.spotify.com"}:
+        parts = url.path.strip("/").split("/")
+        if parts and parts[0].startswith("intl-"):
+            parts = parts[1:]
+        if parts and parts[0] == "embed":
+            parts = parts[1:]
+        if len(parts) == 4 and parts[0] == "user" and parts[2] == "playlist":
+            parts = parts[2:]
+    else:
+        return f"{url.hostname}{url.path.rstrip('/')}"
     return "/".join(parts) if len(parts) == 2 and parts[0] in {"track", "playlist", "album"} else None
 
 
@@ -52,9 +63,10 @@ class StationsPanel:
         self.name = tk.StringVar(self.window)
         self.section = tk.StringVar(self.window, value="Extra Radio")
         self.link = tk.StringVar(self.window)
-        self.download_youtube = tk.BooleanVar(self.window)
+        self.download_youtube = tk.BooleanVar(self.window, value=True)
         self.status = tk.StringVar(self.window)
         self.track_summary = tk.StringVar(self.window)
+        self.track_detail = tk.StringVar(self.window)
         self.published_summary = tk.StringVar(self.window)
         self.tracks = []
         self.cover_path = None
@@ -184,7 +196,12 @@ class StationsPanel:
         self.files_button = self.button(import_options, "Añadir archivos…", self.import_files)
         self.files_button.pack(side="right")
 
-        self.label(form, textvariable=self.track_summary).grid(row=5, column=0, columnspan=2, sticky="w")
+        track_bar = self.frame(form)
+        track_bar.grid(row=5, column=0, columnspan=2, sticky="ew")
+        track_bar.columnconfigure(0, weight=1)
+        self.label(track_bar, textvariable=self.track_summary).grid(row=0, column=0, sticky="w")
+        self.retry_button = self.button(track_bar, "Reintentar pendientes", self.retry_pending_spotify)
+        self.retry_button.grid(row=0, column=1, sticky="e", padx=(pad(6), 0))
         self.track_list = self.table(form, ("title", "artist", "source"),
                                      ("Canción", "Artista", "Disponible"), (180, 110, 75), row=6, rows=6)
         self.track_list.bind("<<TreeviewSelect>>", lambda _: self.update_actions())
@@ -197,6 +214,9 @@ class StationsPanel:
         for button in (self.remove_button, self.up_button, self.down_button):
             button.pack(side="left", padx=(0, pad(6)))
         self.attach_button.pack(side="right")
+        self.detail_label = self.label(form, textvariable=self.track_detail, fg=SOFT, anchor="w", justify="left",
+                                       wraplength=pad(390))
+        self.detail_label.grid(row=8, column=0, columnspan=2, sticky="ew", pady=(pad(5), 0))
 
         self.published = self.frame(outer)
         self.published.columnconfigure(0, weight=1)
@@ -311,9 +331,10 @@ class StationsPanel:
                               spotify_key=spotify_source(source))
 
     def import_files(self):
-        files = filedialog.askopenfilenames(parent=self.window, title="Añadir archivos de audio", filetypes=AUDIO_TYPES)
+        files = filedialog.askopenfilenames(parent=self.window, title="Añadir audio o una lista CSV", filetypes=IMPORT_TYPES)
         if files:
-            self.start_import(files)
+            single_csv = len(files) == 1 and Path(files[0]).suffix.casefold() == ".csv"
+            self.start_import(files, spotify_key=f"csv:{Path(files[0]).resolve()}" if single_csv else None)
 
     def attach_audio(self):
         selected = self.selected_tracks()
@@ -322,6 +343,49 @@ class StationsPanel:
         path = filedialog.askopenfilename(parent=self.window, title="Adjuntar audio local", filetypes=AUDIO_TYPES)
         if path:
             self.start_import((path,), index=selected[0])
+
+    def pending_spotify(self):
+        return [track for track in self.tracks
+                if track.get("externalUrl", "").startswith("https://open.spotify.com/track/") and not track.get("src")]
+
+    @staticmethod
+    def apply_audio(track, result):
+        if result.get("src"):
+            track.update({key: result[key] for key in ("src", "duration", "durationMs") if key in result})
+            track.pop("importError", None)
+        elif result.get("importError"):
+            track["importError"] = result["importError"]
+
+    def retry_pending_spotify(self):
+        pending = self.pending_spotify()
+        if not pending or self.busy:
+            return
+        selected = self.selected_tracks()
+        available = {track["externalUrl"]: track for track in self.tracks if track.get("draft_import") and track.get("src")}
+        # A duplicate in the draft can reuse a recording we already have.
+        to_download = [track.copy() for track in pending if track["externalUrl"] not in available]
+
+        def work():
+            if not to_download:
+                return []
+            return retry_spotify_audio(self.radio.project, to_download,
+                                       progress=lambda line: self.messages.put(("progress", str(line))))
+
+        def complete(results):
+            available.update({track["externalUrl"]: track for track in results})
+            for track in pending:
+                result = available.get(track["externalUrl"])
+                if result:
+                    self.apply_audio(track, result)
+            self.refresh_tracks(selected)
+            found = sum(bool(track.get("src")) for track in pending)
+            remaining = len(pending) - found
+            message = f"Audio añadido a {found} de {len(pending)} pistas pendientes."
+            if remaining:
+                message += " Selecciona una pista sin audio para ver el motivo."
+            self.feedback(message, success=not remaining)
+
+        self.run_task("Reintentando pistas pendientes de Spotify…", work, complete)
 
     def merge_spotify_tracks(self, tracks, spotify_key):
         existing = defaultdict(deque)
@@ -336,22 +400,25 @@ class StationsPanel:
             if previous is None:
                 self.tracks.append(track | {"draft_import": spotify_key})
                 added += 1
-            elif track.get("src") and not previous.get("src"):
-                previous.update({key: track[key] for key in ("src", "duration", "durationMs") if key in track})
-                attached += 1
+            elif not previous.get("src"):
+                self.apply_audio(previous, track)
+                attached += bool(track.get("src"))
             elif track.get("src") != previous.get("src"):
                 unused.append(track)
         self.discard(unused)
         return added, attached
 
     def start_import(self, sources, *, download_youtube=False, clear_url=False, index=None, spotify_key=None):
+        existing_audio = tuple(track.copy() for track in self.tracks if track.get("draft_import") and track.get("src"))
+
         def work():
             tracks = []
             errors = []
             for source in sources:
                 try:
                     tracks.extend(import_tracks(self.radio.project, source, download_youtube=download_youtube,
-                                                 progress=lambda line: self.messages.put(("progress", str(line)))))
+                                                 progress=lambda line: self.messages.put(("progress", str(line))),
+                                                 existing_audio=existing_audio if spotify_key else ()))
                 except (ValueError, OSError, RuntimeError) as error:
                     errors.append(str(error))
             return tracks, errors
@@ -371,7 +438,8 @@ class StationsPanel:
                     self.feedback("No se pudo obtener audio del archivo seleccionado.", error=True)
                     return
                 original = self.tracks[index]
-                self.tracks[index] = original | {key: track[key] for key in ("src", "duration", "durationMs") if key in track}
+                self.tracks[index] = original.copy()
+                self.apply_audio(self.tracks[index], track)
                 self.discard([original, *tracks[1:]])
             self.refresh_tracks((index,) if index is not None else ())
             if errors:
@@ -387,7 +455,7 @@ class StationsPanel:
                 if attached:
                     message += f" Audio añadido a {attached} pistas del borrador."
                 if pending:
-                    message += f" {pending} solo con enlace. Puedes reintentar pegando la misma lista."
+                    message += f" {pending} sin audio. Usa Reintentar pendientes o selecciona una pista para ver el motivo."
                 elif not added and not attached:
                     message += " La lista ya está en el borrador."
                 self.feedback(message, success=not pending)
@@ -438,20 +506,31 @@ class StationsPanel:
     def refresh_tracks(self, selected=()):
         self.track_list.delete(*self.track_list.get_children())
         for index, track in enumerate(self.tracks):
-            availability = "Audio local" if track.get("src") else "Enlace"
+            availability = "Audio local" if track.get("src") else "Sin audio" if track.get("importError") else "Enlace"
             self.track_list.insert("", "end", iid=str(index), values=(track["title"], track.get("artist", ""), availability))
         if selected:
             ids = [str(index) for index in selected]
             self.track_list.selection_set(*ids)
             self.track_list.see(ids[0])
         local = sum(bool(track.get("src")) for track in self.tracks)
-        self.track_summary.set(f"PISTAS   {len(self.tracks)}  ·  CON AUDIO   {local}  ·  SOLO ENLACE   {len(self.tracks) - local}")
+        self.track_summary.set(f"{len(self.tracks)} pistas · {local} con audio · {len(self.tracks) - local} sin audio")
         self.update_actions()
 
     def update_actions(self):
         enabled = not self.busy
         selected = self.selected_tracks()
         index = selected[0] if len(selected) == 1 else None
+        detail = self.tracks[index].get("importError", "") if index is not None and index < len(self.tracks) else ""
+        self.track_detail.set(detail)
+        if detail:
+            self.detail_label.grid()
+        else:
+            self.detail_label.grid_remove()
+        if self.pending_spotify():
+            self.retry_button.grid()
+            self.radio.style_button(self.retry_button, enabled, primary=False)
+        else:
+            self.retry_button.grid_remove()
         link = self.link.get().strip()
         self.link_button.configure(text="Importar con audio" if spotify_source(link) else "Importar enlace")
         for control in self.editor_controls:
@@ -494,10 +573,14 @@ class StationsPanel:
     def publish(self):
         name, section = self.name.get().strip(), self.section.get()
         cover = self.cover_path
-        tracks = [{key: value for key, value in track.items() if key != "draft_import"} for track in self.tracks]
+        tracks = [{key: value for key, value in track.items() if key not in {"draft_import", "importError"}}
+                  for track in self.tracks]
         links = sum(not track.get("src") for track in tracks)
+        retry = "Puedes usar Reintentar pendientes o adjuntar sus archivos de audio. " if self.pending_spotify() else (
+            "Puedes adjuntar sus archivos de audio antes de publicar. "
+        )
         if links and not messagebox.askyesno("Publicar emisora", f"{links} pistas se abrirán en su plataforma. "
-                                             "Puedes adjuntar sus archivos de audio antes de publicar. ¿Continuar?",
+                                             f"{retry}¿Continuar?",
                                              parent=self.window):
             return
 
