@@ -39,17 +39,20 @@ body[data-off] .scene-photo { filter: blur(27px) saturate(.48) brightness(.7); }
   background: #211a2390;
   transition: opacity 360ms ease-in-out;
 }
-.loading-label {
-  margin: 0;
-  font-size: clamp(1.45rem, 3.5vw, 2rem);
+.loading-brand {
+  display: grid;
+  justify-items: center;
+  gap: clamp(8px, 2vh, 16px);
   opacity: 0;
   visibility: hidden;
   transform: translateY(4px);
   transition: opacity 280ms ease-out, transform 280ms ease-out;
 }
-.cover-loading[data-font-ready] .loading-label { opacity: 1; visibility: visible; transform: none; }
+.cover-loading[data-brand-ready] .loading-brand { opacity: 1; visibility: visible; transform: none; }
+.loading-logo { width: min(340px, 76vw, 64vh); height: auto; }
+.loading-label { margin: 0; font-size: clamp(1.45rem, 3.5vw, 2rem); }
 .loading-dots { display: inline-block; }
-.cover-loading[data-font-ready] .loading-dots { animation: loading-dots 1.6s steps(4, jump-none) infinite; }
+.cover-loading[data-brand-ready] .loading-dots { animation: loading-dots 1.6s steps(4, jump-none) infinite; }
 @keyframes loading-dots {
   from { clip-path: inset(0 100% 0 0); }
   to { clip-path: inset(0); }
@@ -716,7 +719,7 @@ html[data-mobile-radio] body[data-playlist-open] :is(.song-skip, #menu-exit) { m
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: .01ms !important; }
-  .volume-panel, .settings-dialog[open], .cover-loading[data-font-ready] .loading-dots { animation: none; }
+  .volume-panel, .settings-dialog[open], .cover-loading[data-brand-ready] .loading-dots { animation: none; }
 }
 
 .station-announcement {

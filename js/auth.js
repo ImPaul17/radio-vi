@@ -50,6 +50,7 @@ const mobileDevice = navigator.userAgentData?.mobile === true || /iPhone|iPod|An
 document.documentElement.toggleAttribute("data-mobile-radio", mobileDevice);
 
 const loading = document.getElementById("radio-loading");
+const loadingLogo = loading.querySelector(".loading-logo");
 const loadingFill = document.getElementById("radio-loading-fill");
 const loadingMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const loadingFillTime = 4350;
@@ -60,7 +61,10 @@ let loadingAnimation;
 
 const wait = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
 
-radioFontReady.then((ready) => loading.toggleAttribute("data-font-ready", ready));
+const loadingBrandReady = Promise.all([
+  radioFontReady,
+  loadingLogo.decode().catch(() => { loadingLogo.hidden = true; }),
+]).then(([fontReady]) => loading.toggleAttribute("data-brand-ready", fontReady));
 
 function beginLoading() {
   if (loadingStartedAt !== undefined) return;
@@ -78,7 +82,7 @@ export async function finishLoading(waitForRadio = false) {
     const elapsed = performance.now() - loadingStartedAt;
     await Promise.all([
       wait(Math.max(0, loadingFillTime - elapsed)),
-      Promise.race([radioFontReady, wait(Math.max(0, 6000 - elapsed))]),
+      Promise.race([loadingBrandReady, wait(Math.max(0, 6000 - elapsed))]),
     ]);
     loadingAnimation.finish();
     const completion = loadingFill.animate(
