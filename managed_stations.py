@@ -20,7 +20,7 @@ ORIGINAL_DIRECTORY = "media/logos/png"
 SECTIONS = {"radio", "extra", "demand"}
 TRACK_PATH = re.compile(r"managed-tracks/[a-zA-Z0-9_-]+/[a-zA-Z0-9_.-]+\.(?:m4a|opus)")
 PROVIDER_HOSTS = {"open.spotify.com", "www.youtube.com", "youtube.com", "music.youtube.com", "youtu.be"}
-LAST_BUILTIN_COVER = 34
+LAST_BUILTIN_COVER = 35
 MAX_TRACKS = 1000
 
 

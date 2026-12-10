@@ -1,6 +1,6 @@
 # Radio VI
 
-Selector web con 24 emisoras en **Radio**, The Sniper of La Perle en **Bajo Demanda**, y Los Diozes FM, Huelintown FM, Boom-Bap Rap, Palmeo FM, Hybrid.2000, FU Soundz, STARLINE ∞, Flamenka TV y PH0NK RADI0 en **Extra Radio**. Las listas de todas las emisoras mantienen el orden del catálogo. Usa HTML, CSS y JavaScript, sin paso de compilación.
+Selector web con 24 emisoras en **Radio**, The Sniper of La Perle en **Bajo Demanda**, y Los Diozes FM, Huelintown FM, Boom-Bap Rap, Palmeo FM, Hybrid.2000, FU Soundz, STARLINE ∞, Flamenka TV, PH0NK RADI0 y Big Bald Radio en **Extra Radio**. Las listas de todas las emisoras mantienen el orden del catálogo. Usa HTML, CSS y JavaScript, sin paso de compilación.
 
 ## Abrir en local
 
