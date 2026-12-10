@@ -12,6 +12,7 @@ import { createAccountPanel } from "./account.js";
 import { createMyStationsEditor } from "./my-stations.js";
 import { setPinSoundsEnabled } from "./pin-sounds.js";
 import { createStationAnnouncement, fetchManagedStations, watchManagedStations } from "./managed-stations.js";
+import { renderStationName } from "./station-name.js";
 
 const $ = (id) => document.getElementById(id);
 const allStations = [
@@ -376,7 +377,7 @@ function renderCards(direction) {
 function renderInfo() {
   const station = currentStation();
   const artist = $("station-artist");
-  $("station-name").textContent = station?.name ?? emptyPersonalShelf.name;
+  renderStationName($("station-name"), station?.name ?? emptyPersonalShelf.name, station?.id);
   $("station-track").textContent = station ? (radioOff ? "Apagada" : nowPlaying?.title ?? station.track ?? "") : "Añade emisoras desde Ajustes";
   artist.textContent = !station || radioOff ? "" : nowPlaying?.artist ?? station.artist ?? "";
   artist.title = station && !radioOff && nowPlaying?.writers ? `Composición · ${nowPlaying.writers}` : "";

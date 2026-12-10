@@ -1,5 +1,6 @@
 import { serviceFetch } from "./media-access.js";
 import { mediaUrl } from "./media-url.js";
+import { renderStationName } from "./station-name.js";
 
 const labels = new Map([["extra", "Extra Radio"], ["radio", "Radio"], ["demand", "Bajo Demanda"]]);
 const refreshInterval = 4000;
@@ -50,7 +51,7 @@ export function createStationAnnouncement(tuneStation) {
     if (!current) return;
     cover.src = current.cover;
     section.textContent = `Nueva emisora · ${current.section}`;
-    title.textContent = current.name;
+    renderStationName(title, current.name, current.id);
     panel.showModal();
     tune.focus({ preventScroll: true });
   }

@@ -1,4 +1,5 @@
 import { bindSwipe } from "./controls.js";
+import { renderStationName } from "./station-name.js";
 
 const premiereDate = new Intl.DateTimeFormat("es-ES", { day: "numeric", month: "long", timeZone: "UTC" });
 const providerLabels = new Map([
@@ -165,7 +166,7 @@ export function createPlaybackBar({ onChoose, onStep, onSeek, onToggle }) {
     const chosen = queue[selected];
     const provider = providerLink(chosen);
     const heading = grouped && chosen?.album ? `${stationName} · ${chosen.album}` : stationName;
-    if (playlistName.textContent !== heading) playlistName.textContent = heading;
+    renderStationName(playlistName, heading, playlistStation);
     selectButton.disabled = !chosen || (chosen.scheduled && !provider);
     if (chosen) {
       const label = chosen.scheduled ? provider?.label ?? scheduledLabel(chosen) : `Reproducir ${chosen.title}`;

@@ -1,3 +1,5 @@
+import { renderStationName } from "./station-name.js";
+
 const stationArrow = new URL("../assets/station-arrow.png", import.meta.url);
 
 function searchKey(value) {
@@ -39,7 +41,7 @@ function stationRow(station, actions) {
 
   const caption = document.createElement("span");
   const title = document.createElement("strong");
-  title.textContent = station.name;
+  renderStationName(title, station.name, station.id);
   const section = document.createElement("small");
   section.textContent = station.section;
   caption.append(title, section);

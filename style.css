@@ -195,6 +195,17 @@ button:disabled, input:disabled { cursor: default; }
 #dial::-moz-range-thumb { width: 10px; height: 7px; border: 1px solid var(--glyph-ink); border-radius: 1px; background: var(--glyph-face); }
 .station-info { display: grid; gap: 3px; text-transform: uppercase; }
 .station-info h1 { margin: 0 0 2px; font: 700 clamp(1.5rem,2.2vw,2.1rem)/1.05 var(--type); letter-spacing: .024em; text-shadow: 0 2px 8px #120c17a8; }
+.station-slashed-zero { display: inline-block; position: relative; line-height: 1; }
+.station-slashed-zero::after {
+  content: "";
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: .065em;
+  height: .42em;
+  background: currentColor;
+  transform: translate(-50%, -50%) rotate(25deg);
+  pointer-events: none;
+}
 .track, .artist { margin: 0; font-size: clamp(1rem,1.47vw,1.34rem); line-height: 1.08; overflow-wrap: anywhere; }
 .artist { font-size: clamp(.97rem,1.35vw,1.24rem); }
 .track:empty, .artist:empty { display: none; }
