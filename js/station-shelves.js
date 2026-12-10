@@ -30,6 +30,7 @@ export default [
   {"id":"hybrid-2000","name":"Hybrid.2000","section":"extra","cover":"assets/covers/30-hybrid-2000.webp","monogram":"H2"},
   {"id":"fu-soundz","name":"FU Soundz","section":"extra","cover":"assets/covers/31-fu-soundz.webp","monogram":"FU"},
   {"id":"managed-32-starline","name":"STARLINE ∞","section":"extra","cover":"assets/covers/32-starline.webp","monogram":"SL","scene":2},
-  {"id":"flamenka-tv","name":"Flamenka TV","section":"extra","cover":"assets/covers/33-flamenka-tv.webp","monogram":"FT","scene":5,"announce":true},
+  {"id":"flamenka-tv","name":"Flamenka TV","section":"extra","cover":"assets/covers/33-flamenka-tv.webp","monogram":"FT","scene":5},
+  {"id":"ph0nk-radi0","name":"PH0NK RADI0","section":"extra","cover":"assets/covers/34-ph0nk-radi0.webp","monogram":"PR","scene":4,"announce":true},
   {"id":"sniper-la-perle","name":"The Sniper of La Perle","section":"demand","cover":"assets/covers/24-the-sniper-of-la-perle.webp","monogram":"LP"}
 ];
