@@ -44,6 +44,7 @@ class Room:
     polling: bool = False
     revision: int = 0
     state: tuple = NEUTRAL
+    input_time: int | None = None
     frames: deque = field(default_factory=lambda: deque(maxlen=MAX_FRAMES))
 
 
@@ -71,8 +72,11 @@ def read_scene(payload):
 
 
 def frame_json(frame):
-    buttons, axes = frame
-    return {"buttons": buttons, "axes": axes}
+    (buttons, axes), input_time = frame
+    result = {"buttons": buttons, "axes": axes}
+    if input_time is not None:
+        result["inputTime"] = input_time
+    return result
 
 
 class ControllerRelay:
@@ -80,13 +84,16 @@ class ControllerRelay:
         self.rooms = {}
         self.changed = Condition()
 
-    def _publish(self, room, state, connected):
-        if room.state == state and room.connected == connected:
+    def _publish(self, room, state, connected, input_time=None):
+        if room.state == state and room.connected == connected and (
+            state == NEUTRAL or input_time is None or room.input_time == input_time
+        ):
             return
         room.connected = connected
         room.state = state
+        room.input_time = input_time
         room.revision += 1
-        room.frames.append((room.revision, state))
+        room.frames.append((room.revision, (state, input_time)))
         self.changed.notify_all()
 
     def _prune(self, now):
@@ -153,7 +160,7 @@ class ControllerRelay:
             room.last_host = now
             if room.frames and since < room.frames[0][0] - 1:
                 # An interrupted receiver must release old inputs before resuming.
-                frames = [NEUTRAL, room.state]
+                frames = [(NEUTRAL, None), (room.state, room.input_time)]
             else:
                 frames = [frame for revision, frame in room.frames if revision > since]
             return {"connected": room.connected, "revision": room.revision, "frames": list(map(frame_json, frames))}
@@ -206,8 +213,11 @@ class ControllerRelay:
             authorize(payload.get("phoneToken"), room.phone_token)
             if path == "/controller/state":
                 state = read_state(payload)
+                input_time = payload.get("inputTime")
+                if input_time is not None and (type(input_time) is not int or not 0 <= input_time < 2**53):
+                    raise RelayError(HTTPStatus.BAD_REQUEST, "Tiempo de pulsación no válido.")
                 room.last_phone = now
-                self._publish(room, state, True)
+                self._publish(room, state, True, input_time)
             else:
                 self._publish(room, NEUTRAL, False)
             return {}

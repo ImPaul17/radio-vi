@@ -4,6 +4,7 @@ import { mediaUrl } from "./media-url.js";
 const buttonsCount = 17;
 const axesCount = 4;
 const heartbeatInterval = 1200;
+const holdSampleInterval = 75;
 const phoneSessionKey = "radio-vi-controller";
 const roomPattern = /^[\w-]{16}$/;
 const tokenPattern = /^[\w-]{32}$/;
@@ -200,6 +201,7 @@ export function createMobileController({ onStatus, onScene } = {}) {
   let base;
   let auth;
   let heartbeat;
+  let holdTimer;
   let ready = false;
   let sending = false;
   let suspended = false;
@@ -215,6 +217,7 @@ export function createMobileController({ onStatus, onScene } = {}) {
     clearInput();
     abort.abort();
     clearInterval(heartbeat);
+    clearInterval(holdTimer);
     window.removeEventListener("pagehide", suspend);
     window.removeEventListener("pageshow", resume);
     notify(status);
@@ -246,13 +249,15 @@ export function createMobileController({ onStatus, onScene } = {}) {
     }
   }
 
-  function enqueue(analog = false) {
-    const frame = { buttons: [...held.buttons], axes: [...held.axes] };
+  function enqueue(analog = false, holdSample = false) {
+    const frame = { buttons: [...held.buttons], axes: [...held.axes], inputTime: Math.round(performance.now()) };
+    // Keep input changes ahead of queued samples, especially a release on a slow link.
+    if (queued.at(-1)?.holdSample) queued.pop();
     const tail = queued.at(-1);
     // Preserve threshold crossings so a quick flick still reaches the host.
     const sameBands = analog && tail?.analog && frame.axes.every((axis, index) => axisBand(axis) === axisBand(tail.frame.axes[index]));
     if (sameBands) queued[queued.length - 1] = { frame, analog };
-    else if (queued.length < 48) queued.push({ frame, analog });
+    else if (queued.length < 48) queued.push({ frame, analog, holdSample });
     else {
       // Drop stale input if the network falls far behind.
       clearInput();
@@ -276,6 +281,12 @@ export function createMobileController({ onStatus, onScene } = {}) {
 
   function keepConnected() {
     if (auth && !sending && !suspended && !abort.signal.aborted) enqueue();
+  }
+
+  function sampleHeldInput() {
+    if (ready && !suspended && (held.buttons.some(Boolean) || held.axes.some((axis) => axisBand(axis)))) {
+      enqueue(false, true);
+    }
   }
 
   function resume() {
@@ -310,6 +321,7 @@ export function createMobileController({ onStatus, onScene } = {}) {
       savePhoneSession(base, room, phoneToken, params);
       if (fromAccount) onScene?.(params.get("scene"));
       heartbeat = setInterval(keepConnected, heartbeatInterval);
+      holdTimer = setInterval(sampleHeldInput, holdSampleInterval);
       window.addEventListener("pagehide", suspend);
       window.addEventListener("pageshow", resume);
       enqueue();

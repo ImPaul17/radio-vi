@@ -165,18 +165,18 @@ export function wireControls({
     const gridActive = typeof gridNavigation === "function" ? gridNavigation(context) : gridNavigation;
     skipGamepadActions = false;
 
-    function recordPress(button, action, previous, pressed, canRunActions) {
+    function recordPress(button, action, previous, pressed, canRunActions, inputTime) {
       const held = previous?.get(button);
       const press = held ?? {
         context,
-        startedAt: time,
-        repeatAt: repeatableActions.has(action) ? time + initialRepeatDelay : Infinity,
+        startedAt: inputTime,
+        repeatAt: inputTime !== undefined && repeatableActions.has(action) ? inputTime + initialRepeatDelay : Infinity,
       };
       if (!canRunActions || press.context !== context) {
         press.repeatAt = Infinity;
-      } else if (!held || time >= press.repeatAt) {
+      } else if (!held || inputTime >= press.repeatAt) {
         newActions.add(action);
-        if (held) press.repeatAt = time + repeatInterval(action, context, time - press.startedAt);
+        if (held) press.repeatAt = inputTime + repeatInterval(action, context, inputTime - press.startedAt);
       }
       pressed.set(button, press);
     }
@@ -188,11 +188,13 @@ export function wireControls({
 
       const pressed = new Map();
       const canRunActions = pageActive && (gamepad === remote || physicalActive);
+      // Only a new sample from the phone can confirm that a remote input is still held.
+      const inputTime = gamepad === remote ? gamepad.inputTime : time;
       const previousPad = previousGamepads.get(gamepad.index);
       const previous = previousPad?.pressed;
       for (const [buttonIndex, action] of buttonBindings) {
         if (gamepad.buttons[buttonIndex]?.pressed) {
-          recordPress(buttonIndex, action, previous, pressed, canRunActions);
+          recordPress(buttonIndex, action, previous, pressed, canRunActions, inputTime);
         }
       }
 
@@ -217,7 +219,7 @@ export function wireControls({
         const magnitude = sign * stickPositions[stick];
         const held = previous?.has(action);
         if (magnitude > (held ? 0.35 : 0.65)) {
-          recordPress(action, action, previous, pressed, canRunActions);
+          recordPress(action, action, previous, pressed, canRunActions, inputTime);
         }
       }
     }

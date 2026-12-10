@@ -56,6 +56,7 @@ export function createControllerPairing({ relay, getScene, accountPairing, onVie
 
   function clearFrames() {
     frames.length = 0;
+    pad.inputTime = undefined;
     pad.axes.fill(0);
     for (const button of pad.buttons) button.pressed = false;
     notifyGamepad?.();
@@ -181,6 +182,7 @@ export function createControllerPairing({ relay, getScene, accountPairing, onVie
       if (state !== "connected") return undefined;
       const frame = frames.shift();
       if (frame) {
+        pad.inputTime = frame.inputTime;
         pad.axes = frame.axes;
         for (const [index, button] of pad.buttons.entries()) button.pressed = frame.buttons[index];
       }
