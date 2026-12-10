@@ -73,13 +73,31 @@ function shuffleDeck(length, active = -1) {
   return shuffled;
 }
 
-export function createRadioPlayer({ audio, tune, stationIds, onChange, onUpdate = () => {} }) {
-  const positions = new Map();
+function sourceIndex(playlist, src, index) {
+  if (!playlist || !src) return -1;
+  return playlist[index]?.src === src ? index : playlist.findIndex((track) => track.src === src);
+}
+
+function resumePosition(playlist, position) {
+  const index = sourceIndex(playlist, position?.src, position?.index);
+  if (index < 0) return;
+  const duration = playlist[index].durationMs / 1000;
+  const time = duration > 0 && position.time >= duration ? Math.max(0, duration - 0.1) : position.time;
+  return { index, time };
+}
+
+export function createRadioPlayer({
+  audio, tune, stationIds, onChange, onUpdate = () => {}, savedPositions = {}, onPositionChange = () => {},
+}) {
+  const positions = new Map(Object.entries(savedPositions).filter(([, position]) =>
+    hasAudioSource(position) && Number.isFinite(position.time) && position.time >= 0
+  ));
   const queues = new Map();
   const shuffleStates = new Map();
   let library;
   let requestedStation;
   let loadedStation;
+  let loadedTrack;
   let trackIndex = 0;
   let playRequest = 0;
   let playbackMessage;
@@ -102,6 +120,11 @@ export function createRadioPlayer({ audio, tune, stationIds, onChange, onUpdate 
     const manifest = await loadLibrary();
     if (!manifest) return false;
     library = manifest;
+    if (loadedTrack) {
+      const playlist = library[loadedStation];
+      trackIndex = sourceIndex(playlist, loadedTrack.src, trackIndex);
+      if (trackIndex >= 0) loadedTrack = playlist[trackIndex];
+    }
     queues.clear();
     onUpdate();
     return true;
@@ -109,7 +132,7 @@ export function createRadioPlayer({ audio, tune, stationIds, onChange, onUpdate 
 
   function updateCaption() {
     if (!requestedStation) return;
-    const track = library?.[requestedStation]?.[trackIndex];
+    const track = requestedStation === loadedStation ? loadedTrack : undefined;
     const chapter = track?.chapters?.findLast(({ start }) => start <= audio.currentTime);
     const credits = chapter ?? track;
     const title = playbackMessage ?? credits?.title ?? "En emisión";
@@ -142,18 +165,30 @@ export function createRadioPlayer({ audio, tune, stationIds, onChange, onUpdate 
 
   function loadTrack(playlist, index, time = 0) {
     trackIndex = index;
-    audio.src = authorizedAudioUrl(new URL(playlist[index].src, mediaDirectory));
+    loadedTrack = playlist[index];
+    audio.src = authorizedAudioUrl(new URL(loadedTrack.src, mediaDirectory));
     audio.currentTime = time;
+    rememberPosition();
     play();
+  }
+
+  function rememberPosition() {
+    if (!loadedStation || !loadedTrack || audio.error) return;
+    const time = audio.currentTime;
+    if (!Number.isFinite(time) || time < 0) return;
+    const { src } = loadedTrack;
+    const previous = positions.get(loadedStation);
+    if (previous?.src === src && previous.time === time && previous.index === trackIndex) return;
+    positions.set(loadedStation, { src, time, index: trackIndex });
+    onPositionChange(loadedStation, { src, time });
   }
 
   if (usesRemoteMedia) {
     window.addEventListener("radio-media-access-changed", () => {
-      const track = library?.[loadedStation]?.[trackIndex];
-      if (!hasAudioSource(track)) return;
+      if (!loadedTrack) return;
       const time = audio.currentTime;
       const wasPlaying = requestedStation === loadedStation && !audio.paused;
-      audio.src = authorizedAudioUrl(new URL(track.src, mediaDirectory));
+      audio.src = authorizedAudioUrl(new URL(loadedTrack.src, mediaDirectory));
       audio.currentTime = time;
       if (wasPlaying) play();
     });
@@ -177,7 +212,7 @@ export function createRadioPlayer({ audio, tune, stationIds, onChange, onUpdate 
   }
 
   function changeStation(id) {
-    if (loadedStation) positions.set(loadedStation, { index: trackIndex, time: audio.currentTime });
+    rememberPosition();
     loadedStation = id;
   }
 
@@ -185,14 +220,14 @@ export function createRadioPlayer({ audio, tune, stationIds, onChange, onUpdate 
     const playlist = activateStation(id);
     if (!playlist) return;
 
-    if (loadedStation === id) {
-      if (audio.error) loadTrack(playlist, trackIndex);
+    if (loadedStation === id && trackIndex >= 0) {
+      if (audio.error) loadTrack(playlist, trackIndex, resumePosition(playlist, positions.get(id))?.time);
       else play();
       return;
     }
 
     changeStation(id);
-    const position = positions.get(id);
+    const position = resumePosition(playlist, positions.get(id));
     if (shuffleEnabled && !position) {
       const { playable: queue } = stationQueues(id);
       if (queue.length) {
@@ -209,6 +244,7 @@ export function createRadioPlayer({ audio, tune, stationIds, onChange, onUpdate 
     displayed = undefined;
     ++playRequest;
     audio.pause();
+    rememberPosition();
     tune.pause();
     onUpdate();
   }
@@ -241,10 +277,10 @@ export function createRadioPlayer({ audio, tune, stationIds, onChange, onUpdate 
   }
 
   function getPlayback(id, { playableOnly = false } = {}) {
-    const loaded = loadedStation === id;
+    const loaded = loadedStation === id && trackIndex >= 0;
     const playing = requestedStation === id && loaded && !audio.paused && !audio.ended;
-    const position = loaded ? { index: trackIndex, time: audio.currentTime } : positions.get(id);
     const playlist = library?.[id];
+    const position = loaded ? { index: trackIndex, time: audio.currentTime } : resumePosition(playlist, positions.get(id));
     const index = position?.index ?? Math.max(0, playlist?.findIndex(hasAudioSource) ?? 0);
     const time = position?.time ?? 0;
     const item = playlist?.[index];
@@ -302,7 +338,7 @@ export function createRadioPlayer({ audio, tune, stationIds, onChange, onUpdate 
     const { queue, active, time } = getPlayback(loadedStation, { playableOnly: true });
     if (!queue.length) return;
     shuffleState(loadedStation, queue.length, active);
-    chapterEnd = library[loadedStation][trackIndex]?.chapters?.find(({ start }) => start > time)?.start;
+    chapterEnd = loadedTrack?.chapters?.find(({ start }) => start > time)?.start;
   }
 
   function setShuffle(enabled) {
@@ -317,6 +353,7 @@ export function createRadioPlayer({ audio, tune, stationIds, onChange, onUpdate 
     if (!playlist) return;
     if (loadedStation === id && trackIndex === entry.index && !audio.error) {
       audio.currentTime = entry.start;
+      rememberPosition();
       play();
       return;
     }
@@ -358,7 +395,7 @@ export function createRadioPlayer({ audio, tune, stationIds, onChange, onUpdate 
   }
 
   function seek(id, seconds) {
-    if (requestedStation !== id || loadedStation !== id || !Number.isFinite(seconds)) return;
+    if (requestedStation !== id || loadedStation !== id || trackIndex < 0 || !Number.isFinite(seconds)) return;
     const { start, duration } = getPlayback(id);
     const time = start + Math.max(0, Math.min(seconds, duration));
     if (chapterEnd !== undefined && time >= chapterEnd) {
@@ -366,6 +403,7 @@ export function createRadioPlayer({ audio, tune, stationIds, onChange, onUpdate 
       return;
     }
     audio.currentTime = time;
+    rememberPosition();
     updateCaption();
     onUpdate();
   }
@@ -377,6 +415,7 @@ export function createRadioPlayer({ audio, tune, stationIds, onChange, onUpdate 
       return;
     }
     const playlist = library[loadedStation];
+    if (!playlist?.some(hasAudioSource)) return;
     const next = playlist.findIndex((track, index) => index > trackIndex && hasAudioSource(track));
     loadTrack(playlist, next >= 0 ? next : playlist.findIndex(hasAudioSource));
   });
@@ -392,10 +431,11 @@ export function createRadioPlayer({ audio, tune, stationIds, onChange, onUpdate 
         stepQueue(loadedStation, 1);
         return;
       }
+      rememberPosition();
       updateCaption();
       onUpdate();
     });
   }
 
-  return { ready, refreshLibrary, playStation, pause, playTune, getPlayback, playQueueEntry, stepQueue, seek, setShuffle };
+  return { ready, refreshLibrary, playStation, pause, playTune, getPlayback, playQueueEntry, stepQueue, seek, setShuffle, rememberPosition };
 }

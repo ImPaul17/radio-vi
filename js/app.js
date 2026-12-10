@@ -13,6 +13,7 @@ import { createMyStationsEditor } from "./my-stations.js";
 import { setPinSoundsEnabled } from "./pin-sounds.js";
 import { createStationAnnouncement, fetchManagedStations, watchManagedStations } from "./managed-stations.js";
 import { renderStationName } from "./station-name.js";
+import { createListeningState } from "./listening-state.js";
 
 const $ = (id) => document.getElementById(id);
 const allStations = [
@@ -24,6 +25,7 @@ const catalogById = new Map(allStations.map((station) => [station.id, station]))
 const shelves = { my: personalShelf(session.stations), extra: [...extraRadioShelf], radio: [...radioShelf], demand: [...demandShelf] };
 const modes = Object.keys(shelves);
 const positions = { my: 0, extra: 0, radio: 0, demand: 0 };
+const listening = createListeningState(session.username);
 const emptyPersonalShelf = { id: "my-stations-empty", name: "Mis emisoras" };
 const cardOffsets = [-2, -1, 0, 1, 2];
 const photos = ["coast", "marsh", "city", "harbor", "road", "club"];
@@ -60,6 +62,8 @@ const player = createRadioPlayer({
   audio: stationAudio,
   tune: tuneAudio,
   stationIds: [...radioShelf, ...extraRadioShelf, ...demandShelf].map(({ id }) => id),
+  savedPositions: listening.savedPositions,
+  onPositionChange: listening.remember,
   onChange(track) {
     nowPlaying = track;
     renderInfo();
@@ -170,6 +174,7 @@ const myStationsEditor = createMyStationsEditor({
     shelves.my = personalShelf(await saveStations(ids));
     const newIndex = shelves.my.findIndex(({ id }) => id === selected);
     positions.my = newIndex >= 0 ? newIndex : Math.max(0, Math.min(positions.my, shelves.my.length - 1));
+    rememberTuning("my");
     if (mode === "my" && selected !== currentStation()?.id) {
       nowPlaying = undefined;
       if (!radioOff) playSelectedStation();
@@ -185,6 +190,7 @@ const announcements = createStationAnnouncement((station) => {
   const previous = currentStation()?.id;
   mode = station.mode;
   positions[mode] = shelves[mode].findIndex(({ id }) => id === station.id);
+  rememberTuning();
   if (previous !== station.id) {
     nowPlaying = undefined;
     if (!radioOff) playSelectedStation();
@@ -244,6 +250,23 @@ function currentShelf() {
 
 function currentStation() {
   return currentShelf()[positions[mode]];
+}
+
+function restoreTuning() {
+  for (const section of modes) {
+    const selected = shelves[section].findIndex(({ id }) => id === listening.savedStations[section]);
+    if (selected >= 0) positions[section] = selected;
+  }
+  if (modes.includes(listening.savedMode)) mode = listening.savedMode;
+}
+
+function rememberTuning(section = mode) {
+  listening.tune(mode, section, shelves[section][positions[section]]?.id);
+}
+
+function flushListeningPosition() {
+  player.rememberPosition();
+  listening.flush();
 }
 
 function playSelectedStation() {
@@ -428,6 +451,7 @@ function select(index, direction = Math.sign(index - positions[mode])) {
   }
 
   positions[mode] = selected;
+  rememberTuning();
   nowPlaying = undefined;
   if (!radioOff) {
     player.playTune();
@@ -456,6 +480,7 @@ function setMode(nextMode) {
   const previousStation = currentStation()?.id;
   const direction = modes.indexOf(nextMode) - modes.indexOf(mode);
   mode = nextMode;
+  rememberTuning();
   if (currentStation()?.id !== previousStation) {
     nowPlaying = undefined;
     if (radioOff) player.pause();
@@ -643,6 +668,7 @@ wireControls({
 let catalogueLoaded = false;
 const initialCatalogue = updateManagedStations().then(() => { catalogueLoaded = true; }).catch(() => {});
 Promise.all([initialCatalogue.then(preloadCovers), player.ready]).then(([, available]) => {
+  restoreTuning();
   render();
   for (const control of radioControls) control.inert = !available;
   document.body.toggleAttribute("data-radio-unavailable", !available);
@@ -654,6 +680,18 @@ Promise.all([initialCatalogue.then(preloadCovers), player.ready]).then(([, avail
     await updateManagedStations(catalogueLoaded);
     catalogueLoaded = true;
   });
+});
+
+window.addEventListener("pagehide", flushListeningPosition);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) flushListeningPosition();
+});
+window.addEventListener("pageshow", ({ persisted }) => {
+  if (!persisted || radioOff) return;
+  radioOff = true;
+  nowPlaying = undefined;
+  player.pause();
+  render();
 });
 
 function showNoticeLettering() {

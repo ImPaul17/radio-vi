@@ -12,7 +12,7 @@ Desde la carpeta del proyecto, ejecuta `python serve.py` y abre [Radio VI](http:
 - En **Ajustes → Mi cuenta** puedes consultar el usuario activo y elegir **Cambiar PIN** o **Cerrar sesión**. Al cambiar el PIN, la sesión actual sigue activa y las demás sesiones deben volver a identificarse.
 - En **Extra Radio** y **Mis emisoras**, el selector recorre la sección en bucle a partir de seis emisoras. Al intentar sintonizar un hueco vacío en una sección sin bucle, el carrusel vuelve al centro y suena el efecto de sintonía.
 - Selecciona una emisora para escucharla. Las flechas y L1/R1 también reproducen el efecto de sintonía.
-- La radio arranca apagada. Pulsa **Encender**, espacio o ✕ en el mando para empezar a escuchar. Las tres secciones comparten el encendido y cada emisora conserva su posición.
+- Al abrir o recargar, la radio arranca apagada en la última sección y emisora seleccionadas en esa cuenta y navegador. Pulsa **Encender**, espacio o ✕ en el mando para continuar desde el punto guardado de esa emisora.
 - La barra L1/R1 indica la posición y permite saltar a cualquier entrada.
 - La barra inferior muestra el tiempo transcurrido y la duración, y permite buscar dentro de la pista. Pulsa L2 o R2 para cambiar de canción con el efecto de sintonía, y △ o **LISTAS** para abrir los temas de la emisora con el sonido del menú.
 - En móvil, el aviso de versión en desarrollo aparece antes de entrar y la lista se ajusta al espacio que queda bajo el selector de radio.
