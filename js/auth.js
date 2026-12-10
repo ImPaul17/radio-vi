@@ -3,6 +3,7 @@ import { accessToken, clearAccess, serviceFetch, updateAccess } from "./media-ac
 import { wireLoginGamepad } from "./login-gamepad.js";
 import { createPinKeypad } from "./pin-keypad.js";
 import { playInvalidPin } from "./pin-sounds.js";
+import { radioFontReady } from "./radio-font.js";
 
 export let session;
 
@@ -47,6 +48,54 @@ const mobileDevice = navigator.userAgentData?.mobile === true || /iPhone|iPod|An
   matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) <= 650
 );
 document.documentElement.toggleAttribute("data-mobile-radio", mobileDevice);
+
+const loading = document.getElementById("radio-loading");
+const loadingFill = document.getElementById("radio-loading-fill");
+const loadingMotion = matchMedia("(prefers-reduced-motion: reduce)");
+const loadingFillTime = 4350;
+const loadingCompleteTime = 150;
+const loadingExitTime = 360;
+let loadingStartedAt;
+let loadingAnimation;
+
+const wait = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
+
+radioFontReady.then((ready) => loading.toggleAttribute("data-font-ready", ready));
+
+function beginLoading() {
+  if (loadingStartedAt !== undefined) return;
+  loadingStartedAt = performance.now();
+  document.body.setAttribute("data-loading-covers", "");
+  loadingAnimation = loadingFill.animate(
+    [{ transform: "scaleX(0)" }, { transform: "scaleX(.94)" }],
+    { duration: loadingFillTime, fill: "forwards" },
+  );
+}
+
+export async function finishLoading(waitForRadio = false) {
+  if (loadingStartedAt === undefined) return;
+  if (waitForRadio) {
+    const elapsed = performance.now() - loadingStartedAt;
+    await Promise.all([
+      wait(Math.max(0, loadingFillTime - elapsed)),
+      Promise.race([radioFontReady, wait(Math.max(0, 6000 - elapsed))]),
+    ]);
+    loadingAnimation.finish();
+    const completion = loadingFill.animate(
+      [{ transform: "scaleX(.94)" }, { transform: "scaleX(1)" }],
+      { duration: loadingCompleteTime, fill: "forwards", easing: "ease-out" },
+    );
+    loadingAnimation.cancel();
+    loadingAnimation = completion;
+    await completion.finished;
+  }
+  document.body.setAttribute("data-loading-exit", waitForRadio ? "radio" : "");
+  if (!loadingMotion.matches) await wait(loadingExitTime);
+  document.body.removeAttribute("data-loading-covers");
+  document.body.removeAttribute("data-loading-exit");
+  loadingAnimation.cancel();
+  loadingStartedAt = undefined;
+}
 
 async function request(path, data) {
   const requestToken = accessToken();
@@ -124,7 +173,6 @@ async function showMobileNotice() {
   const notice = document.getElementById("mobile-preview");
   const button = document.getElementById("mobile-preview-continue");
   document.body.setAttribute("data-mobile-warning", "");
-  void import("./radio-font.js");
   await new Promise((resolve) => {
     notice.addEventListener("close", resolve, { once: true });
     button.addEventListener("click", () => notice.close(), { once: true });
@@ -147,7 +195,6 @@ function showBackground() {
 async function showUnavailable() {
   const notice = document.getElementById("radio-unavailable");
   const image = notice.querySelector("img");
-  document.body.removeAttribute("data-loading-covers");
   document.body.setAttribute("data-radio-unavailable", "");
   login.hidden = true;
   stopLoginGamepad?.();
@@ -157,14 +204,13 @@ async function showUnavailable() {
     notice.classList.add("has-lettering");
     image.hidden = false;
   }, () => {});
-  const { radioFontReady } = await import("./radio-font.js");
+  await finishLoading();
   notice.classList.toggle("has-radio-font", await radioFontReady);
 }
 
-function showLogin(initialStep = "username", error = "") {
-  document.body.removeAttribute("data-loading-covers");
+async function showLogin(initialStep = "username", error = "") {
+  await finishLoading();
   login.hidden = false;
-  void import("./radio-font.js");
   showLoginStep(initialStep, error);
   stopLoginGamepad = wireLoginGamepad(form, keypad);
 }
@@ -177,17 +223,15 @@ async function showRememberedLogin() {
     // The username can still be entered normally if storage is blocked.
   }
   if (!remembered || remembered.length > usernameInput.maxLength) {
-    showLogin();
-    return;
+    return showLogin();
   }
   usernameInput.value = username = remembered;
   try {
     verificationLength = await getPinLength(username);
   } catch {
-    showLogin("username", pinFormatError);
-    return;
+    return showLogin("username", pinFormatError);
   }
-  showLogin("verify");
+  return showLogin("verify");
 }
 
 async function enter(accountSession) {
@@ -203,7 +247,7 @@ async function enter(accountSession) {
   clearPinMigration();
   keypad.clear();
   form.reset();
-  document.body.setAttribute("data-loading-covers", "");
+  beginLoading();
   await import("./app.js");
 }
 
@@ -375,8 +419,7 @@ async function start() {
   if (recovery) {
     recoveryToken = recovery[1];
     history.replaceState(history.state, "", location.pathname + location.search);
-    showLogin("new");
-    return;
+    return showLogin("new");
   }
   try {
     await enter(await request("session"));
@@ -399,4 +442,5 @@ window.addEventListener("pagehide", () => {
 });
 document.addEventListener("visibilitychange", confirmSession);
 setInterval(confirmSession, 60000);
+beginLoading();
 void start().catch(showUnavailable);

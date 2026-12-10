@@ -7,7 +7,7 @@ import { createVolumeControl } from "./volume.js";
 import { createSettingsControl } from "./settings.js";
 import { createControllerPairing } from "./controller-pairing.js";
 import { radioFontReady } from "./radio-font.js";
-import { session, changePin, logout, saveStations, verifyPin } from "./auth.js";
+import { session, changePin, finishLoading, logout, saveStations, verifyPin } from "./auth.js";
 import { createAccountPanel } from "./account.js";
 import { createMyStationsEditor } from "./my-stations.js";
 import { setPinSoundsEnabled } from "./pin-sounds.js";
@@ -667,15 +667,17 @@ wireControls({
 
 let catalogueLoaded = false;
 const initialCatalogue = updateManagedStations().then(() => { catalogueLoaded = true; }).catch(() => {});
-Promise.all([initialCatalogue.then(preloadCovers), player.ready]).then(([, available]) => {
+Promise.all([initialCatalogue.then(preloadCovers), player.ready]).then(async ([, available]) => {
   restoreTuning();
   render();
-  for (const control of radioControls) control.inert = !available;
   document.body.toggleAttribute("data-radio-unavailable", !available);
   unavailableNotice.hidden = available;
-  document.body.removeAttribute("data-loading-covers");
-  if (available) announceNewBuiltInStations();
-  else showNoticeLettering();
+  if (!available) showNoticeLettering();
+  await finishLoading(available);
+  if (available) {
+    for (const control of radioControls) control.inert = false;
+    announceNewBuiltInStations();
+  }
   watchManagedStations(async () => {
     await updateManagedStations(catalogueLoaded);
     catalogueLoaded = true;
