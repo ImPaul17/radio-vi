@@ -1,5 +1,8 @@
 .release-notes-page {
+  --release-inset: max(clamp(12px, 2.3vw, 36px), env(safe-area-inset-left), env(safe-area-inset-right));
+  --release-bottom: max(10px, env(safe-area-inset-bottom));
   padding: 0;
+  overflow: hidden;
   --type: "GTA Art Deco Condensed", "Barlow Condensed", "Arial Narrow", sans-serif;
 }
 
@@ -8,10 +11,29 @@
   filter: blur(26px) saturate(.72) brightness(.66);
 }
 
+.release-scroll {
+  position: fixed;
+  inset: 0 var(--release-inset) calc(48px + var(--release-bottom));
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  scrollbar-color: #f9f8f4 #f8e8df65;
+  scrollbar-width: thin;
+}
+
+.release-scroll:focus-visible { outline: none; scrollbar-color: #fff #f8e8df85; }
+
+@supports selector(::-webkit-scrollbar) {
+  .release-scroll, .release-scroll:focus-visible { scrollbar-color: auto; scrollbar-width: auto; }
+  .release-scroll::-webkit-scrollbar { width: 10px; }
+  .release-scroll::-webkit-scrollbar-track { margin-block: 18px 8px; background: #f8e8df65; border: 1px solid #000; }
+  .release-scroll::-webkit-scrollbar-thumb { background: #f9f8f4; border: 1px solid #000; border-radius: 0; }
+  .release-scroll:focus-visible::-webkit-scrollbar-thumb { background: #fff; }
+}
+
 .release-history {
   width: min(100%, 840px);
   margin-inline: auto;
-  padding: 22px clamp(18px, 5vw, 40px) 56px;
+  padding: clamp(20px, 4vw, 48px) clamp(12px, 4vw, 40px) 24px;
 }
 
 .release-header {
@@ -21,16 +43,19 @@
 }
 
 .release-back {
+  position: fixed;
+  inset-inline-end: var(--release-inset);
+  inset-block-end: var(--release-bottom);
   display: inline-flex;
   align-items: center;
-  justify-self: start;
   gap: 8px;
   min-height: 36px;
-  margin-bottom: 12px;
   color: inherit;
   font-size: 1.05rem;
   text-decoration: none;
   text-transform: uppercase;
+  -webkit-text-stroke: 2px #100d18;
+  paint-order: stroke fill;
 }
 
 .release-back:hover { text-decoration: underline; }
