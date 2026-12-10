@@ -2,12 +2,23 @@ import "./radio-font.js";
 
 const list = document.getElementById("release-list");
 const status = document.getElementById("release-status");
+const back = document.querySelector(".release-back");
 const dates = new Intl.DateTimeFormat("es-ES", {
   dateStyle: "long",
   timeZone: "UTC",
 });
 let visibleNotes;
 let refreshing = false;
+
+if (location.hash === "#desde-radio") {
+  history.replaceState({ ...history.state, openedFromRadio: true }, "", location.pathname + location.search);
+}
+
+back.addEventListener("click", (event) => {
+  if (!history.state?.openedFromRadio || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  window.close();
+  if (window.closed) event.preventDefault();
+});
 
 function renderNotes(releases) {
   const content = document.createDocumentFragment();
