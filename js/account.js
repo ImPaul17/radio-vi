@@ -8,7 +8,7 @@ const pinTitles = {
   confirm: "Confirma el PIN nuevo",
 };
 
-export function createAccountPanel({ getUsername, onVerifyPin, onChangePin, onLogout, onViewChange, onMove, onSelect }) {
+export function createAccountPanel({ getUsername, onVerifyPin, onChangePin, onEditStations, onLogout, onViewChange, onMove, onSelect }) {
   const panel = document.getElementById("account-panel");
   const name = document.getElementById("account-name");
   const options = document.getElementById("account-options");
@@ -16,11 +16,12 @@ export function createAccountPanel({ getUsername, onVerifyPin, onChangePin, onLo
   const selectButton = document.getElementById("account-select");
   const stops = options.querySelectorAll(".settings-stop");
   const change = document.getElementById("account-change-pin");
+  const stations = document.getElementById("my-stations-edit");
   const pinPanel = document.getElementById("account-pin-form");
   const status = document.getElementById("account-status");
   const exit = document.getElementById("account-exit");
   const logout = document.getElementById("logout-button");
-  const choices = [change, logout];
+  const choices = [change, stations, logout];
   const controls = panel.querySelectorAll("button");
   const keypad = createPinKeypad(pinPanel, {
     onComplete: completePin,
@@ -186,7 +187,7 @@ export function createAccountPanel({ getUsername, onVerifyPin, onChangePin, onLo
 
   async function signOut() {
     if (busy) return;
-    select(1);
+    select(choices.indexOf(logout));
     onSelect?.();
     setBusy(true);
     status.textContent = "Cerrando sesión…";
@@ -226,11 +227,21 @@ export function createAccountPanel({ getUsername, onVerifyPin, onChangePin, onLo
     onSelect?.();
     void openPinForm();
   });
+  stations.addEventListener("click", () => {
+    if (busy) return;
+    select(choices.indexOf(stations));
+    onEditStations();
+  });
   logout.addEventListener("click", signOut);
   exit.addEventListener("click", close);
 
   return {
     open, close, moveFocus: moveSelection, handleKeypadAction,
+    showStationsEditor(open) {
+      panel.hidden = open;
+      stations.setAttribute("aria-expanded", String(open));
+      if (!open) selectButton.focus({ preventScroll: true });
+    },
     getKeypadContext: () => pinStep ? `account-pin-${pinStep}` : null,
     isOpen: () => !panel.hidden,
     activateFocus() {

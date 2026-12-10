@@ -51,9 +51,9 @@ jobs:
           output.mkdir()
           revision = environ["GITHUB_SHA"][:12]
           module_path = f"js-{revision}"
-          stylesheets = ("style.css", "auth.css", "my-stations.css", "account.css", "controller.css")
+          stylesheets = ("style.css", "auth.css", "my-stations.css", "account.css", "controller.css", "release-notes.css")
           media_url = escape(url.rstrip("/"), quote=True)
-          for filename in ("index.html", "controller.html"):
+          for filename in ("index.html", "controller.html", "notas-de-parche.html"):
               html = Path(filename).read_text(encoding="utf-8")
               if html.count(placeholder) != 1:
                   raise SystemExit(f"Falta la etiqueta de configuración radio-media-url en {filename}.")
@@ -62,7 +62,7 @@ jobs:
               for stylesheet in stylesheets:
                   html = html.replace(f'href="{stylesheet}"', f'href="{stylesheet}?v={revision}"')
               (output / filename).write_text(html, encoding="utf-8")
-          for filename in (*stylesheets, ".nojekyll"):
+          for filename in (*stylesheets, "release-notes.json", ".nojekyll"):
               copy2(filename, output / filename)
           for directory in ("assets", "js"):
               copytree(directory, output / directory, ignore=ignore_patterns(".*"))

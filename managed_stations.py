@@ -113,13 +113,16 @@ class ManagedStations:
                 return []
             return [json.loads(data) for data, in db.execute("SELECT data FROM stations ORDER BY number")]
 
-    def list_published_stations(self):
+    def built_in_shelves(self):
         # The same data module defines the built-in station order in the web interface.
         try:
             source = (self.root / "js/station-shelves.js").read_text(encoding="utf-8-sig").strip()
-            shelves = json.loads(source.removeprefix("export default ").removesuffix(";"))
+            return json.loads(source.removeprefix("export default ").removesuffix(";"))
         except FileNotFoundError:
-            shelves = []
+            return []
+
+    def list_published_stations(self):
+        shelves = self.built_in_shelves()
         try:
             manifest = json.loads((self.root / MEDIA_DIRECTORY / "manifest.json").read_text(encoding="utf-8-sig"))
         except (OSError, ValueError):
@@ -135,7 +138,11 @@ class ManagedStations:
         if not (relative.startswith(COVER_DIRECTORY + "/") or relative.startswith(MEDIA_DIRECTORY + "/managed-tracks/")):
             return False
         with self._read() as db:
-            return db is not None and db.execute("SELECT 1 FROM media_paths WHERE path = ?", (relative,)).fetchone() is not None
+            if db is not None and db.execute("SELECT 1 FROM media_paths WHERE path = ?", (relative,)).fetchone():
+                return True
+        return bool(re.fullmatch(r"assets/covers/\d+-[a-z0-9-]+\.webp", relative)) and any(
+            row["cover"] == relative for row in self.built_in_shelves()
+        )
 
     def audio_paths(self):
         with self._read() as db:

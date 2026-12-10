@@ -408,9 +408,11 @@ body { padding-bottom: 96px; }
 }
 .settings-option span { grid-column: 2; opacity: .7; transition: opacity 150ms ease; }
 .settings-option[data-selected] span { opacity: 1; }
-button.settings-option { text-align: start; text-transform: inherit; }
-button.settings-option:is(:hover, :focus-visible) span { opacity: 1; }
-button.settings-option span { grid-column: 2 / 4; }
+:is(button, a).settings-option { text-align: start; text-transform: inherit; }
+:is(button, a).settings-option:is(:hover, :focus-visible) span { opacity: 1; }
+:is(button, a).settings-option span { grid-column: 2 / 4; }
+a.settings-option { color: inherit; text-decoration: none; }
+a.settings-option:focus-visible { outline: none; text-shadow: 0 0 5px #fff9; }
 .settings-option input {
   appearance: none;
   display: grid;

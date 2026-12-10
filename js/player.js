@@ -126,6 +126,7 @@ export function createRadioPlayer({
       if (trackIndex >= 0) loadedTrack = playlist[trackIndex];
     }
     queues.clear();
+    updateCaption();
     onUpdate();
     return true;
   }

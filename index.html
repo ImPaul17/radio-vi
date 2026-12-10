@@ -153,14 +153,14 @@
         <input type="checkbox" id="effects-enabled" aria-labelledby="effects-label" data-setting checked>
       </div>
       <button class="settings-option" type="button" id="controller-settings" aria-expanded="false" aria-controls="controller-pairing"><span>Mando móvil</span></button>
-      <button class="settings-option" type="button" id="my-stations-edit" aria-expanded="false" aria-controls="my-stations-dialog"><span>Mis emisoras</span></button>
       <button class="settings-option" type="button" id="account-settings" aria-expanded="false" aria-controls="account-panel"><span>Mi cuenta</span></button>
+      <a class="settings-option" id="patch-notes-link" href="notas-de-parche.html" target="_blank" rel="noopener" aria-label="Notas de parche (abre una pestaña nueva)"><span>Notas de parche</span></a>
       <div class="settings-stops" role="group" aria-label="Selector de opciones">
         <button class="settings-stop" type="button" aria-label="Seleccionar reproducción aleatoria"></button>
         <button class="settings-stop" type="button" aria-label="Seleccionar efectos de sonido"></button>
         <button class="settings-stop" type="button" aria-label="Seleccionar mando móvil"></button>
-        <button class="settings-stop" type="button" aria-label="Seleccionar mis emisoras"></button>
         <button class="settings-stop" type="button" aria-label="Seleccionar mi cuenta"></button>
+        <button class="settings-stop" type="button" aria-label="Seleccionar notas de parche"></button>
       </div>
       <img id="settings-guide" src="assets/right-stick.png" alt="" width="31" height="31" draggable="false">
       <button class="playback-action" type="button" id="settings-select" aria-label="Cambiar reproducción aleatoria" autofocus><img class="controller-symbol cross" src="assets/controller-cross.png" alt="" width="27" height="27" draggable="false"></button>
@@ -208,9 +208,11 @@
       <p class="account-user">Usuario <strong id="account-name"></strong></p>
       <div class="settings-options" id="account-options" role="group" aria-label="Opciones de mi cuenta">
         <button class="settings-option" id="account-change-pin" type="button" aria-controls="account-pin-form" aria-expanded="false"><span>Cambiar PIN</span></button>
+        <button class="settings-option" id="my-stations-edit" type="button" aria-controls="my-stations-dialog" aria-expanded="false"><span>Mis emisoras</span></button>
         <button class="settings-option" id="logout-button" type="button"><span>Cerrar sesión</span></button>
         <div class="settings-stops" role="group" aria-label="Selector de mi cuenta">
           <button class="settings-stop" type="button" aria-label="Seleccionar cambiar PIN" aria-pressed="true"></button>
+          <button class="settings-stop" type="button" aria-label="Seleccionar mis emisoras" aria-pressed="false"></button>
           <button class="settings-stop" type="button" aria-label="Seleccionar cerrar sesión" aria-pressed="false"></button>
         </div>
         <img id="account-guide" src="assets/right-stick.png" alt="" width="31" height="31" draggable="false">

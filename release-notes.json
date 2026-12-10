@@ -1,0 +1,126 @@
+{
+  "releases": [
+    {
+      "date": "2026-12-10",
+      "version": "0.6.0",
+      "changes": [
+        "Mis emisoras pasa a Ajustes → Mi cuenta. Desde allí puedes buscar, añadir y ordenar las emisoras que guardas en tu cuenta.",
+        "Ajustes incluye Notas de parche. El historial se abre en una pestaña aparte, muestra las nuevas notas conforme se publican e incluye la portada junto a cada novedad de una emisora.",
+        "Las nuevas emisoras y los cambios de sus listas aparecen en la radio con la página abierta.",
+        {
+          "text": "Big Bald Radio llega a Extra Radio con su portada propia y las 17 pistas de la selección inspirada en Norman Reedus, en el orden de la playlist.",
+          "cover": "assets/covers/35-big-bald-radio.webp"
+        },
+        "La pantalla de carga funde la entrada y la salida, anima los puntos y muestra una barra de progreso. El texto espera a la tipografía de la radio y el logo rosa neón aparece con el mismo fundido.",
+        "Radio VI recuerda la sección, la emisora y el punto de reproducción de cada emisora por cuenta y navegador. Al volver, arranca apagada y puedes continuar desde donde lo dejaste.",
+        {
+          "text": "PH0NK RADI0 se suma a Extra Radio con 100 pistas. Los ceros se dibujan con una diagonal en los nombres que muestra la interfaz.",
+          "cover": "assets/covers/34-ph0nk-radi0.webp"
+        }
+      ]
+    },
+    {
+      "date": "2026-12-09",
+      "version": "0.5.0",
+      "changes": [
+        {
+          "text": "Flamenka TV se incorpora a Extra Radio con su portada y 160 pistas.",
+          "cover": "assets/covers/33-flamenka-tv.webp"
+        },
+        "Los estrenos de emisoras se anuncian con la portada y el nombre en el centro, sobre la pantalla desenfocada. Puedes sintonizar desde el aviso.",
+        {
+          "text": "STARLINE ∞ vuelve a Extra Radio como emisora integrada, con su portada y una selección de 60 canciones.",
+          "cover": "assets/covers/32-starline.webp"
+        },
+        "El lanzador incorpora Gestionar emisoras. La primera versión permitía preparar portadas, publicar emisoras en directo e importar pistas. Durante el día se añadieron importaciones de Spotify por lotes, lectura completa de las listas y reintentos de audios pendientes. La importación se retiró después y el panel quedó como consulta de las emisoras publicadas por sección.",
+        "Las sesiones se recuerdan entre visitas. Cuando toca identificarse de nuevo, el teclado muestra el último usuario y permite volver para cambiar de cuenta.",
+        "El teclado vuelve a pedir una confirmación expresa al acabar de escribir el PIN. Los PIN antiguos se identifican con su longitud correspondiente y un aviso para solicitar el PIN anterior. Se agiliza la consulta del formato para preparar el teclado.",
+        "El lanzador incorpora la recuperación de acceso mediante un enlace temporal de un solo uso, que el administrador puede enviar por correo."
+      ]
+    },
+    {
+      "date": "2026-12-04",
+      "version": "0.4.0",
+      "changes": [
+        "El lanzador de Windows controla el servidor de audio y el túnel. La radio verifica que la música esté disponible al entrar y muestra el aviso correspondiente si falla.",
+        {
+          "text": "Hybrid.2000 llega a Extra Radio.",
+          "cover": "assets/covers/30-hybrid-2000.webp"
+        },
+        {
+          "text": "FU Soundz llega a Extra Radio. Separa las batallas por evento, conserva el orden y muestra los estrenos pendientes con su fecha. El servidor comprueba las publicaciones y añade el audio a su posición al estar disponible.",
+          "cover": "assets/covers/31-fu-soundz.webp"
+        },
+        "El acceso a la música pasa a ser privado. El lanzador permite crear, actualizar y retirar usuarios. La web vuelve a mantener la dirección de GitHub Pages mientras el servidor del PC entrega el audio autenticado.",
+        "Mis emisoras permite reunir emisoras de las distintas secciones y guardar su orden en tu cuenta. El selector muestra tres secciones a la vez y revela Mis emisoras al subir desde Extra Radio.",
+        "El editor de Mis emisoras incorpora búsqueda, arrastre y flechas para ordenar, navegación con teclado y stick derecho, y una barra de desplazamiento acorde con la interfaz.",
+        "Los menús de cuenta y de edición adoptan el desenfoque y los controles de la radio. Se corrige el acceso al editor desde Ajustes.",
+        "En móvil aparece un aviso de versión en desarrollo. Las listas se adaptan al espacio disponible bajo el selector de emisoras.",
+        "Mi cuenta reúne el usuario activo, Cambiar PIN y Cerrar sesión. El selector de la cuenta usa el icono R, responde al mando y reproduce los efectos del menú.",
+        "Mando móvil recibe un botón Atrás en la parte superior, efectos de sonido y una corrección para salir del panel.",
+        "Las secciones Extra Radio y Mis emisoras empiezan a girar en bucle al alcanzar seis emisoras.",
+        "Radio VI incorpora su favicon.",
+        "Las cuentas nuevas usan un PIN de cuatro cifras. El teclado detecta la longitud de los PIN anteriores y guía a sus titulares en la migración antes de recuperar una sesión antigua.",
+        "El teclado numérico admite mando y teclado físico. Se reutiliza en Cambiar PIN y sus sonidos de tecla y error obedecen el ajuste de efectos.",
+        "Durante esta versión se introdujo la confirmación automática al completar el PIN. La confirmación explícita volvió en la siguiente actualización."
+      ]
+    },
+    {
+      "date": "2026-11-27",
+      "version": "0.3.0",
+      "changes": [
+        {
+          "text": "Palmeo FM se incorpora a Extra Radio con su portada.",
+          "cover": "assets/covers/29-palmeo-fm.webp"
+        }
+      ]
+    },
+    {
+      "date": "2026-11-26",
+      "version": "0.2.0",
+      "changes": [
+        "Radio VI publica la interfaz en GitHub Pages y sirve la música desde el PC por separado.",
+        "Radio reúne 24 emisoras.",
+        {
+          "text": "The Sniper of La Perle queda en Bajo Demanda.",
+          "cover": "assets/covers/24-the-sniper-of-la-perle.webp"
+        },
+        {
+          "text": "Los Diozes FM es una de las primeras emisoras de Extra Radio.",
+          "cover": "assets/covers/26-los-diozes-fm.webp"
+        },
+        {
+          "text": "Huelintown FM se suma al estreno de Extra Radio.",
+          "cover": "assets/covers/27-huelintown-fm.webp"
+        },
+        {
+          "text": "Boom-Bap Rap se suma a Extra Radio.",
+          "cover": "assets/covers/28-boom-bap-rap.webp"
+        },
+        "Se estrenan los iconos de mando, los efectos de sintonía y de menú, el marco blanco cuadrado de la emisora activa y los fondos desenfocados. Cuando la radio está apagada, las portadas se atenúan.",
+        "Los Diozes FM y Huelintown FM barajan sus listas al abrir la página en el estreno de Extra Radio. Después, todas las listas adoptan un orden fijo y la reproducción aleatoria pasa a ser un ajuste independiente.",
+        {
+          "text": "El selector inicia en AfroBank FM y la radio arranca apagada.",
+          "cover": "assets/covers/1-afrobank-fm.webp"
+        },
+        "La sintonía también se puede cambiar con el stick izquierdo, las flechas, L1/R1 o gestos. Encender y apagar se aplica a todas las secciones.",
+        "La barra de reproducción muestra el progreso y permite saltar a un punto de la pista. Los controles L2 y R2 recorren la lista y la radio conserva la posición de cada emisora durante la sesión.",
+        "Se incorporan emisiones completas y pistas individuales desde el catálogo local. En una emisión continua, el título y el intérprete cambian según las marcas de tiempo disponibles.",
+        "Las listas se recorren con el stick, las teclas, la rueda o arrastrando el icono L. Al pulsar un círculo se selecciona una pista y el botón X permite confirmarla.",
+        "El volumen de música y los efectos pasan a controlarse por separado. La música empieza al 50 % y el control permite silenciar y recuperar el último volumen. La cruceta ajusta cinco puntos y el stick un punto, con aceleración al mantenerlo inclinado.",
+        "El menú de Ajustes incorpora las opciones de reproducción aleatoria y efectos de sonido. Se puede seleccionar una fila con la guía de círculos, el stick o arrastrando la R. La X acompaña a la fila activa.",
+        "El mando móvil se vincula mediante QR y permite controlar la radio desde un teléfono en horizontal. Comparte con la radio la fuente GTA Art Deco Condensed Bold.",
+        "Las portadas se convierten a WebP y se precargan antes de mostrar el selector. Los PNG se conservan como originales locales."
+      ]
+    },
+    {
+      "date": "2026-11-24",
+      "version": "0.1.0",
+      "changes": [
+        "Primera versión web de Radio VI, con un catálogo de emisoras y programas bajo demanda.",
+        "La demo inicial permitía elegir archivos locales de audio, portadas y letras sincronizadas en LRC, VTT o SRT durante una sesión. El selector se rediseñó ese mismo día alrededor de las 24 portadas locales.",
+        "El sintonizador pasa a ocupar una fila compacta arriba y se puede recorrer con ratón, gestos, flechas y L1/R1. Las secciones se eligen con movimiento vertical. Apagar queda disponible desde la interfaz, el teclado y el mando."
+      ]
+    }
+  ]
+}

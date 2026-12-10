@@ -10,7 +10,7 @@ export function readPreferences() {
   }
 }
 
-export function createSettingsControl({ onOpen, onClose, onMove, onSelect, onShuffleChange, onEffectsChange, onController, onEditStations, onAccount, onBack }) {
+export function createSettingsControl({ onOpen, onClose, onMove, onSelect, onShuffleChange, onEffectsChange, onController, onAccount, onBack }) {
   const toggle = document.getElementById("settings-toggle");
   const dialog = document.getElementById("settings-dialog");
   const options = document.getElementById("settings-options");
@@ -22,13 +22,13 @@ export function createSettingsControl({ onOpen, onClose, onMove, onSelect, onShu
     { key: "shuffle", input: document.getElementById("shuffle-enabled"), onChange: onShuffleChange },
     { key: "effects", input: document.getElementById("effects-enabled"), onChange: onEffectsChange },
   ];
-  const stations = document.getElementById("my-stations-edit");
   const account = document.getElementById("account-settings");
   const controller = document.getElementById("controller-settings");
+  const patchNotes = document.getElementById("patch-notes-link");
   const links = new Map([
     [controller, { label: "Abrir mando móvil", open: onController }],
-    [stations, { label: "Editar mis emisoras", open: onEditStations }],
     [account, { label: "Abrir mi cuenta", open: onAccount }],
+    [patchNotes, { label: "Abrir notas de parche (pestaña nueva)", open: onSelect }],
   ]);
   const choices = [...toggles.map(({ input }) => input), ...links.keys()];
   const preferences = readPreferences();
@@ -54,8 +54,9 @@ export function createSettingsControl({ onOpen, onClose, onMove, onSelect, onShu
   }
 
   function confirm() {
-    selectButton.focus({ preventScroll: true });
-    choices[selected].click();
+    const choice = choices[selected];
+    (choice === patchNotes ? patchNotes : selectButton).focus({ preventScroll: true });
+    choice.click();
   }
 
   function moveSelection(direction) {
@@ -94,10 +95,10 @@ export function createSettingsControl({ onOpen, onClose, onMove, onSelect, onShu
       onSelect();
     });
   }
-  for (const [button, { open }] of links) {
-    const index = choices.indexOf(button);
-    button.addEventListener("focus", () => select(index));
-    button.addEventListener("click", () => {
+  for (const [choice, { open }] of links) {
+    const index = choices.indexOf(choice);
+    choice.addEventListener("focus", () => select(index));
+    choice.addEventListener("click", () => {
       select(index);
       open();
     });
@@ -117,7 +118,6 @@ export function createSettingsControl({ onOpen, onClose, onMove, onSelect, onShu
   }
 
   function showSubview(open, button, title) {
-    dialog.toggleAttribute("data-stations-editor", open && button === stations);
     dialog.setAttribute("aria-label", open ? title : "Ajustes");
     button.setAttribute("aria-expanded", String(open));
     options.hidden = exit.hidden = open;
@@ -140,7 +140,10 @@ export function createSettingsControl({ onOpen, onClose, onMove, onSelect, onShu
     back,
     confirm,
     moveSelection,
-    showStationEditor: (open) => showSubview(open, stations, "Mis emisoras"),
+    showStationEditor(open) {
+      dialog.toggleAttribute("data-stations-editor", open);
+      dialog.setAttribute("aria-label", open ? "Mis emisoras" : "Mi cuenta");
+    },
     showAccount: (open) => showSubview(open, account, "Mi cuenta"),
     showController: (open) => showSubview(open, controller, "Mando móvil"),
   };

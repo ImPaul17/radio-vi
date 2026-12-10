@@ -5,21 +5,32 @@ import { renderStationName } from "./station-name.js";
 const labels = new Map([["extra", "Extra Radio"], ["radio", "Radio"], ["demand", "Bajo Demanda"]]);
 const refreshInterval = 4000;
 
-export async function fetchManagedStations() {
+export async function fetchStationCatalogue() {
   const response = await serviceFetch(mediaUrl("api/catalog"), { cache: "no-store", signal: AbortSignal.timeout(6000) });
   if (!response.ok) throw new Error("Catálogo no disponible");
-  const { stations } = await response.json();
+  const { stations, builtIn, libraryVersion } = await response.json();
   if (!Array.isArray(stations)) throw new Error("Catálogo no válido");
-  return stations.flatMap((record) => {
-    const { id, title, section, cover } = record ?? {};
-    if (typeof id !== "string" || !/^managed-[a-z0-9-]{1,40}$/.test(id) || typeof title !== "string" ||
-        !title.trim() || !labels.has(section) || typeof cover !== "string" || !/^\d+-[a-z0-9-]+\.webp$/.test(cover)) return [];
-    return [{ id, name: title, mode: section, section: labels.get(section), scene: 2,
-      cover: mediaUrl(`assets/covers/${cover}`).href, monogram: title.trim().slice(0, 2).toUpperCase() }];
-  });
+  const incoming = new Map();
+
+  function add(record, builtin) {
+    const { id, section, cover, scene, monogram } = record ?? {};
+    const name = builtin ? record?.name : record?.title;
+    const image = builtin ? cover : `assets/covers/${cover}`;
+    const idPattern = builtin ? /^[a-z0-9][a-z0-9-]{0,62}$/ : /^managed-[a-z0-9-]{1,40}$/;
+    if (typeof id !== "string" || !idPattern.test(id) || typeof name !== "string" || !name.trim() ||
+        !labels.has(section) || typeof image !== "string" || !/^assets\/covers\/\d+-[a-z0-9-]+\.webp$/.test(image)) return;
+    incoming.set(id, { id, name, mode: section, section: labels.get(section),
+      scene: builtin && Number.isInteger(scene) && scene >= 0 && scene < 6 ? scene : 2,
+      cover: mediaUrl(image).href, monogram: builtin && typeof monogram === "string" ? monogram : name.trim().slice(0, 2).toUpperCase(),
+      announce: builtin && record.announce === true });
+  }
+
+  if (Array.isArray(builtIn)) builtIn.forEach((station) => add(station, true));
+  stations.forEach((station) => { if (!incoming.has(station?.id)) add(station, false); });
+  return { stations: [...incoming.values()], libraryVersion };
 }
 
-export function watchManagedStations(refresh) {
+export function watchStationCatalogue(refresh) {
   let running = false;
   async function check() {
     if (document.hidden || running) return;
@@ -36,7 +47,7 @@ export function watchManagedStations(refresh) {
   document.addEventListener("visibilitychange", check);
 }
 
-export function createStationAnnouncement(tuneStation) {
+export function createStationAnnouncement(tuneStation, canShow) {
   const panel = document.getElementById("station-announcement");
   const cover = document.getElementById("announcement-cover");
   const section = document.getElementById("announcement-section");
@@ -47,6 +58,7 @@ export function createStationAnnouncement(tuneStation) {
   let current;
 
   function showNext() {
+    if (current || !canShow()) return;
     current = pending.shift();
     if (!current) return;
     cover.src = current.cover;
@@ -58,6 +70,7 @@ export function createStationAnnouncement(tuneStation) {
 
   function dismiss(shouldTune = false) {
     const station = current;
+    current = undefined;
     panel.close();
     if (shouldTune) tuneStation(station);
     showNext();
@@ -73,8 +86,9 @@ export function createStationAnnouncement(tuneStation) {
   return {
     show(station) {
       pending.push(station);
-      if (!current) showNext();
+      showNext();
     },
+    showNext,
     isOpen: () => panel.open,
     handleAction(action, direction) {
       if (action === "exitMenu") close.click();

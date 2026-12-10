@@ -2,7 +2,7 @@
 
 import argparse
 from collections import defaultdict, deque
-from functools import partial
+from functools import lru_cache, partial
 from http import HTTPStatus
 from http.cookies import CookieError, SimpleCookie
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -51,6 +51,7 @@ CORS_HEADERS = ("Authorization", "Content-Type", "Range", "If-Range")
 def public_files(root, *, media_only=False):
     paths = {
         "index.html", "style.css", "auth.css", "my-stations.css", "account.css", "controller.html", "controller.css",
+        "notas-de-parche.html", "release-notes.css", "release-notes.json",
         "assets/favicon.ico",
         "media/fonts/GTAArtDeco-Condensed-Bold.ttf",
         f"{MEDIA_DIRECTORY}/power.wav",
@@ -69,12 +70,31 @@ def public_files(root, *, media_only=False):
             for path in folder.iterdir()
             if path.suffix.lower() in suffixes
         )
+    return paths | manifest_audio_paths(root)
+
+
+def file_version(path):
     try:
-        manifest = json.loads((root / MANIFEST_PATH).read_text(encoding="utf-8-sig"))
+        stat = path.stat()
+    except OSError:
+        return None
+    return stat.st_mtime_ns, stat.st_size, stat.st_ino
+
+
+def manifest_audio_paths(root):
+    path = root / MANIFEST_PATH
+    try:
+        return read_manifest_audio_paths(path, file_version(path))
     except (OSError, ValueError):
-        return paths
+        return frozenset()
+
+
+@lru_cache(maxsize=8)
+def read_manifest_audio_paths(path, _version):
+    manifest = json.loads(path.read_text(encoding="utf-8-sig"))
     if not isinstance(manifest, dict):
-        return paths
+        return frozenset()
+    paths = set()
     for tracks in manifest.values():
         if not isinstance(tracks, list):
             continue
@@ -86,7 +106,7 @@ def public_files(root, *, media_only=False):
             if not relative.is_absolute() and ".." not in relative.parts and not any(char in source for char in "\\:\x00"):
                 if relative.suffix.lower() in AUDIO_TYPES:
                     paths.add(f"{MEDIA_DIRECTORY}/{relative.as_posix()}")
-    return paths
+    return frozenset(paths)
 
 
 def private_file(path):
@@ -137,7 +157,8 @@ class RadioHandler(SimpleHTTPRequestHandler):
         try:
             relative = path.relative_to(root).as_posix()
             return (
-                (relative in self.allowed_files or self.managed_stations.allows_path(relative))
+                (relative in self.allowed_files or self.managed_stations.allows_path(relative)
+                 or (private_file(relative) and relative in manifest_audio_paths(root)))
                 and path.resolve() == path
                 and path.is_file()
             )
@@ -449,10 +470,16 @@ class RadioHandler(SimpleHTTPRequestHandler):
         if route == CATALOG_ROUTE:
             try:
                 self.require_profile()
-                self.send_json(HTTPStatus.OK, {"stations": [
-                    {key: value for key, value in station.items() if key != "tracks"}
-                    for station in self.managed_stations.list_stations()
-                ]})
+                manifest = Path(self.directory) / MANIFEST_PATH
+                version = f"{file_version(manifest)}/{file_version(self.managed_stations.database)}"
+                self.send_json(HTTPStatus.OK, {
+                    "stations": [
+                        {key: value for key, value in station.items() if key != "tracks"}
+                        for station in self.managed_stations.list_stations()
+                    ],
+                    "builtIn": self.managed_stations.built_in_shelves(),
+                    "libraryVersion": version,
+                })
             except RelayError as error:
                 self.send_json(error.status, {"error": str(error)})
             except (OSError, ValueError, sqlite3.Error):
@@ -499,7 +526,7 @@ class RadioHandler(SimpleHTTPRequestHandler):
                 return None
             self.private_response = True
         else:
-            self.revalidate_ui = relative == "." or path.suffix.lower() in {".html", ".js", ".css"}
+            self.revalidate_ui = relative == "." or path.suffix.lower() in {".html", ".js", ".css", ".json"}
 
         content_type = AUDIO_TYPES.get(path.suffix.lower())
         if not content_type or not path.is_file():

@@ -11,7 +11,7 @@ import { session, changePin, finishLoading, logout, saveStations, verifyPin } fr
 import { createAccountPanel } from "./account.js";
 import { createMyStationsEditor } from "./my-stations.js";
 import { setPinSoundsEnabled } from "./pin-sounds.js";
-import { createStationAnnouncement, fetchManagedStations, watchManagedStations } from "./managed-stations.js";
+import { createStationAnnouncement, fetchStationCatalogue, watchStationCatalogue } from "./managed-stations.js";
 import { renderStationName } from "./station-name.js";
 import { createListeningState } from "./listening-state.js";
 
@@ -125,12 +125,12 @@ const settingsControl = createSettingsControl({
   onClose() {
     controllerPairing.closeView();
     playPowerSound();
+    announcements.showNext();
   },
   onMove: () => player.playTune(),
   onSelect: playPowerSound,
   onShuffleChange: player.setShuffle,
   onController: controllerPairing.open,
-  onEditStations: () => myStationsEditor.open(),
   onAccount: () => accountPanel.open(),
   onBack() {
     const subview = activeSettingsSubview();
@@ -153,6 +153,7 @@ const accountPanel = createAccountPanel({
   getUsername: () => session.username,
   onVerifyPin: verifyPin,
   onChangePin: changePin,
+  onEditStations: () => myStationsEditor.open(),
   onLogout: logout,
   onMove: () => player.playTune(),
   onSelect: playPowerSound,
@@ -167,6 +168,7 @@ const myStationsEditor = createMyStationsEditor({
   getSelected: () => shelves.my.map(({ id }) => id),
   onViewChange(open) {
     settingsControl.showStationEditor(open);
+    accountPanel.showStationsEditor(open);
     playPowerSound();
   },
   async onSave(ids) {
@@ -198,40 +200,50 @@ const announcements = createStationAnnouncement((station) => {
   }
   render();
   cards.querySelector('[aria-current="true"]')?.focus({ preventScroll: true });
-});
+}, () => !settingsControl.isOpen());
 
-async function updateManagedStations(announce = false) {
-  const incoming = await fetchManagedStations();
-  const added = incoming.filter(({ id }) => !catalogById.has(id));
+let lastLibraryVersion;
+
+async function updateStationCatalogue(live = false) {
+  const { stations, libraryVersion } = await fetchStationCatalogue();
+  const added = stations.filter(({ id }) => !catalogById.has(id));
+  if (live && (added.length || libraryVersion !== lastLibraryVersion)) {
+    if (!await player.refreshLibrary()) return;
+    lastLibraryVersion = libraryVersion;
+  }
   if (!added.length) return;
-  if (announce && !await player.refreshLibrary()) return;
+  const tunedByMode = modes.map((name) => [name, shelves[name][positions[name]]?.id]);
+  const order = new Map(stations.map(({ id }, index) => [id, index]));
   for (const station of added) {
     catalogById.set(station.id, station);
     allStations.push(station);
     shelves[station.mode].push(station);
   }
   shelves.my = personalShelf(session.stations);
+  for (const [name, id] of tunedByMode) {
+    if (name !== "my") shelves[name].sort((a, b) => (order.get(a.id) ?? -1) - (order.get(b.id) ?? -1));
+    const tuned = shelves[name].findIndex((station) => station.id === id);
+    if (tuned >= 0) positions[name] = tuned;
+  }
   myStationsEditor.addStations(added);
-  if (announce) {
+  if (live) {
     for (const station of added) {
       void loadCover(station);
-      announcements.show(station);
+      showNewStation(station);
     }
     render();
   }
 }
 
-function announceNewBuiltInStations() {
-  for (const station of allStations.filter(({ announce }) => announce)) {
-    const key = `radio-vi-announcement:${session.username}:${station.id}`;
-    try {
-      if (localStorage.getItem(key)) continue;
-      localStorage.setItem(key, "seen");
-    } catch {
-      // The announcement can still be shown for the current visit.
-    }
-    announcements.show(station);
+function showNewStation(station) {
+  const key = `radio-vi-announcement:${session.username}:${station.id}`;
+  try {
+    if (localStorage.getItem(key)) return;
+    localStorage.setItem(key, "seen");
+  } catch {
+    // The announcement can still be shown for the current visit.
   }
+  announcements.show(station);
 }
 
 function activeSettingsSubview() {
@@ -665,8 +677,7 @@ wireControls({
   },
 });
 
-let catalogueLoaded = false;
-const initialCatalogue = updateManagedStations().then(() => { catalogueLoaded = true; }).catch(() => {});
+const initialCatalogue = updateStationCatalogue().catch(() => {});
 Promise.all([initialCatalogue.then(preloadCovers), player.ready]).then(async ([, available]) => {
   restoreTuning();
   render();
@@ -676,12 +687,9 @@ Promise.all([initialCatalogue.then(preloadCovers), player.ready]).then(async ([,
   await finishLoading(available);
   if (available) {
     for (const control of radioControls) control.inert = false;
-    announceNewBuiltInStations();
+    allStations.filter(({ announce }) => announce).forEach(showNewStation);
   }
-  watchManagedStations(async () => {
-    await updateManagedStations(catalogueLoaded);
-    catalogueLoaded = true;
-  });
+  watchStationCatalogue(() => updateStationCatalogue(true));
 });
 
 window.addEventListener("pagehide", flushListeningPosition);
