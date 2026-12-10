@@ -9,9 +9,11 @@ from threading import Condition
 from time import monotonic
 
 
-RELAY_ROUTES = frozenset(f"/controller/{action}" for action in (
+ACCOUNT_RELAY_ROUTES = frozenset(("/controller/available", "/controller/join-account"))
+RELAY_ROUTES = ACCOUNT_RELAY_ROUTES | frozenset(f"/controller/{action}" for action in (
     "session", "join", "state", "poll", "close", "disconnect",
 ))
+SCENES = frozenset(("coast", "marsh", "city", "harbor", "road", "club"))
 MAX_ROOMS = 32
 MAX_FRAMES = 128
 HOST_TIMEOUT = 90
@@ -33,6 +35,9 @@ class Room:
     host_token: str
     join_token: str | None
     last_host: float
+    account: str | None = None
+    account_pairing: bool = False
+    scene: str | None = None
     phone_token: str | None = None
     last_phone: float = 0
     connected: bool = False
@@ -56,6 +61,13 @@ def read_state(payload):
     ):
         raise RelayError(HTTPStatus.BAD_REQUEST, "Estado de sticks no válido.")
     return tuple(buttons), tuple(axes)
+
+
+def read_scene(payload):
+    scene = payload.get("scene")
+    if scene is not None and (not isinstance(scene, str) or scene not in SCENES):
+        raise RelayError(HTTPStatus.BAD_REQUEST, "Fondo del mando no válido.")
+    return scene
 
 
 def frame_json(frame):
@@ -88,19 +100,43 @@ class ControllerRelay:
         if room.connected and now - room.last_phone >= PHONE_TIMEOUT:
             self._publish(room, NEUTRAL, False)
 
-    def _create(self, now):
+    def _create(self, now, account, payload):
+        account_pairing = payload.get("accountPairing", False)
+        if type(account_pairing) is not bool:
+            raise RelayError(HTTPStatus.BAD_REQUEST, "Preferencia de emparejamiento no válida.")
+        if account_pairing and account is None:
+            raise RelayError(HTTPStatus.UNAUTHORIZED, "Inicia sesión para conectar el mando.")
+        scene = read_scene(payload)
         if len(self.rooms) >= MAX_ROOMS:
             raise RelayError(HTTPStatus.SERVICE_UNAVAILABLE, "Hay demasiados mandos conectados. Inténtalo en un momento.")
         name = token_urlsafe(12)
-        room = Room(token_urlsafe(24), token_urlsafe(24), now)
+        room = Room(token_urlsafe(24), token_urlsafe(24), now, account=account, account_pairing=account_pairing, scene=scene)
         self.rooms[name] = room
         return {"room": name, "hostToken": room.host_token, "joinToken": room.join_token}
 
-    def _poll(self, name, room, since, now):
+    def _account_room(self, account, now):
+        for name, room in reversed(self.rooms.items()):
+            if room.account != account or not room.account_pairing:
+                continue
+            self._expire_phone(room, now)
+            if not room.connected:
+                return name, room
+        return None
+
+    def _attach_phone(self, room, now):
+        room.join_token = None
+        room.phone_token = token_urlsafe(24)
+        room.last_phone = now
+        self._publish(room, NEUTRAL, True)
+        return room.phone_token
+
+    def _poll(self, name, room, since, now, scene):
         if type(since) is not int or not 0 <= since <= room.revision:
             raise RelayError(HTTPStatus.BAD_REQUEST, "Revisión del mando no válida.")
         if room.polling:
             raise RelayError(HTTPStatus.CONFLICT, "Ya hay una consulta del mando abierta.")
+        if scene is not None:
+            room.scene = scene
         room.last_host = now
         room.polling = True
         deadline = now + POLL_TIMEOUT
@@ -124,12 +160,26 @@ class ControllerRelay:
         finally:
             room.polling = False
 
-    def handle(self, path, payload):
+    def handle(self, path, payload, *, account=None):
         with self.changed:
             now = monotonic()
             self._prune(now)
             if path == "/controller/session":
-                return self._create(now)
+                return self._create(now, account, payload)
+
+            if path in ACCOUNT_RELAY_ROUTES:
+                if account is None:
+                    raise RelayError(HTTPStatus.UNAUTHORIZED, "Inicia sesión para conectar el mando.")
+                candidate = self._account_room(account, now)
+                if path == "/controller/available":
+                    return {"available": candidate is not None}
+                if candidate is None:
+                    raise RelayError(HTTPStatus.NOT_FOUND, "No hay una radio disponible en tu cuenta.")
+                name, room = candidate
+                response = {"room": name, "phoneToken": self._attach_phone(room, now)}
+                if room.scene is not None:
+                    response["scene"] = room.scene
+                return response
 
             name = payload.get("room")
             room = self.rooms.get(name) if isinstance(name, str) else None
@@ -141,17 +191,14 @@ class ControllerRelay:
                 if room.phone_token is not None:
                     raise RelayError(HTTPStatus.CONFLICT, "Este código ya se ha usado. Genera otro desde Radio VI.")
                 authorize(payload.get("joinToken"), room.join_token)
-                room.join_token = None
-                room.phone_token = token_urlsafe(24)
-                room.last_phone = now
-                self._publish(room, NEUTRAL, True)
-                return {"phoneToken": room.phone_token}
+                return {"phoneToken": self._attach_phone(room, now)}
 
-            if path == "/controller/poll":
+            if path in ("/controller/poll", "/controller/close"):
+                if room.account is not None and room.account != account:
+                    raise RelayError(HTTPStatus.FORBIDDEN, "Credenciales del mando no válidas.")
                 authorize(payload.get("hostToken"), room.host_token)
-                return self._poll(name, room, payload.get("since"), now)
-            if path == "/controller/close":
-                authorize(payload.get("hostToken"), room.host_token)
+                if path == "/controller/poll":
+                    return self._poll(name, room, payload.get("since"), now, read_scene(payload))
                 del self.rooms[name]
                 self.changed.notify_all()
                 return {}

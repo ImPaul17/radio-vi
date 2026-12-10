@@ -1,4 +1,5 @@
 import { serviceFetch } from "./media-access.js";
+import { mediaUrl } from "./media-url.js";
 
 const buttonsCount = 17;
 const axesCount = 4;
@@ -6,7 +7,7 @@ const heartbeatInterval = 1200;
 const phoneSessionKey = "radio-vi-controller";
 const roomPattern = /^[\w-]{16}$/;
 const tokenPattern = /^[\w-]{32}$/;
-const hostRoutes = new Set(["session", "poll", "close"]);
+const accountRoutes = new Set(["session", "poll", "close", "join-account"]);
 
 function neutralFrame() {
   return { buttons: Array(buttonsCount).fill(false), axes: Array(axesCount).fill(0) };
@@ -37,10 +38,10 @@ async function send(base, path, body, { signal, timeout = 12000, keepalive = fal
   try {
     const response = await serviceFetch(new URL(`controller/${path}`, base), {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
-      cache: "no-store", credentials: hostRoutes.has(path) ? "same-origin" : "omit",
+      cache: "no-store", credentials: accountRoutes.has(path) ? "same-origin" : "omit",
       referrerPolicy: "no-referrer", keepalive,
       signal: controller.signal,
-    }, hostRoutes.has(path));
+    }, accountRoutes.has(path));
     if (!response.ok) {
       const error = new Error(`El servidor del mando respondió con ${response.status}.`);
       error.status = response.status;
@@ -66,7 +67,7 @@ function notifyChanges(onStatus) {
   };
 }
 
-export function createHostController({ relay, page, onStatus, onFrame }) {
+export function createHostController({ relay, page, accountPairing = false, getScene, onStatus, onFrame }) {
   const notify = notifyChanges(onStatus);
   let current;
 
@@ -85,7 +86,7 @@ export function createHostController({ relay, page, onStatus, onFrame }) {
     let recovering = false;
     while (!signal.aborted) {
       try {
-        const response = await send(base, "poll", { ...auth, since: revision }, { signal });
+        const response = await send(base, "poll", { ...auth, since: revision, scene: getScene?.() }, { signal });
         if (signal.aborted) return;
         if (!Number.isSafeInteger(response.revision) || !Array.isArray(response.frames)) {
           throw new Error("El servidor del mando devolvió un estado no válido.");
@@ -119,7 +120,8 @@ export function createHostController({ relay, page, onStatus, onFrame }) {
   async function open(session) {
     try {
       const base = relayBase(relay);
-      const { room, hostToken, joinToken } = await send(base, "session", {}, { signal: session.abort.signal });
+      const { room, hostToken, joinToken } = await send(base, "session", { accountPairing, scene: getScene?.() },
+        { signal: session.abort.signal });
       if (!roomPattern.test(room ?? "") || !tokenPattern.test(hostToken ?? "") || !tokenPattern.test(joinToken ?? "")) {
         throw new Error("El servidor devolvió un emparejamiento no válido.");
       }
@@ -186,9 +188,13 @@ function savePhoneSession(base, room, phoneToken, params) {
   }
 }
 
-export function createMobileController({ onStatus } = {}) {
+export function createMobileController({ onStatus, onScene } = {}) {
   const notify = notifyChanges(onStatus);
   const abort = new AbortController();
+  const joiningAccount = location.hash === "#cuenta";
+  const initialParams = new URLSearchParams(location.hash.slice(1));
+  const fromAccount = joiningAccount || initialParams.get("account") === "1";
+  const invalidStatus = fromAccount ? "account-unavailable" : "invalid";
   const held = neutralFrame();
   const queued = [];
   let base;
@@ -228,7 +234,7 @@ export function createMobileController({ onStatus } = {}) {
       }
     } catch (error) {
       if (!abort.signal.aborted) {
-        if (invalidSession(error)) stop("invalid");
+        if (invalidSession(error)) stop(invalidStatus);
         else {
           ready = false;
           clearInput();
@@ -279,14 +285,22 @@ export function createMobileController({ onStatus } = {}) {
 
   async function connect() {
     notify("connecting");
-    const params = new URLSearchParams(location.hash.slice(1));
-    const room = params.get("room");
-    const token = params.get("token");
     try {
-      base = relayBase(params.get("relay"));
+      base = relayBase(fromAccount ? mediaUrl("") : initialParams.get("relay"));
+      let params = initialParams;
+      let room = params.get("room");
+      let phoneToken;
+      if (joiningAccount) {
+        const joined = await send(base, "join-account", {}, { signal: abort.signal });
+        ({ room, phoneToken } = joined);
+        if (!tokenPattern.test(phoneToken ?? "")) throw new Error("Credencial de mando no válida.");
+        params = new URLSearchParams({ relay: base.href, room, account: "1" });
+        if (typeof joined.scene === "string") params.set("scene", joined.scene);
+      }
       if (!roomPattern.test(room ?? "")) throw new Error("Código de sala no válido.");
-      let phoneToken = readPhoneSession(base, room);
+      phoneToken ??= readPhoneSession(base, room);
       if (!phoneToken) {
+        const token = fromAccount ? null : params.get("token");
         if (!tokenPattern.test(token ?? "")) throw new Error("Código de emparejamiento no válido.");
         ({ phoneToken } = await send(base, "join", { room, joinToken: token }, { signal: abort.signal }));
         if (!tokenPattern.test(phoneToken ?? "")) throw new Error("Credencial de mando no válida.");
@@ -294,12 +308,13 @@ export function createMobileController({ onStatus } = {}) {
       if (abort.signal.aborted) return;
       auth = { room, phoneToken };
       savePhoneSession(base, room, phoneToken, params);
+      if (fromAccount) onScene?.(params.get("scene"));
       heartbeat = setInterval(keepConnected, heartbeatInterval);
       window.addEventListener("pagehide", suspend);
       window.addEventListener("pageshow", resume);
       enqueue();
     } catch {
-      if (!abort.signal.aborted) stop("invalid");
+      if (!abort.signal.aborted) stop(invalidStatus);
     }
   }
 

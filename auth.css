@@ -9,7 +9,7 @@
   backdrop-filter: blur(12px);
 }
 
-.radio-login[hidden], .radio-login [hidden], body[data-mobile-warning] .cover-loading { display: none; }
+.radio-login[hidden], .radio-login [hidden], body:is([data-mobile-warning], [data-mobile-choice]) .cover-loading { display: none; }
 body:has(.radio-login:not([hidden])) :is(.selector, .playback-dock) { visibility: hidden; }
 
 .radio-login-form {
@@ -200,3 +200,10 @@ body:has(.radio-login:not([hidden])) :is(.selector, .playback-dock) { visibility
 }
 .mobile-preview p { margin: 9px 0 15px; font-size: 1.08rem; text-transform: none; }
 .mobile-preview .playback-action { margin-inline: auto; }
+
+.mobile-mode-choice form {
+  display: grid;
+  justify-items: center;
+  margin-top: 14px;
+}
+.mobile-mode-choice .playback-action { min-height: 44px; padding-inline: 8px; }

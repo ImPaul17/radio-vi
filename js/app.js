@@ -102,6 +102,7 @@ const volumeControl = createVolumeControl({
 
 const controllerPairing = createControllerPairing({
   relay: mediaUrl(""),
+  accountPairing: !document.documentElement.hasAttribute("data-mobile-radio"),
   getScene: () => sceneSource,
   onPress: playPowerSound,
   onViewChange(open) {
@@ -112,7 +113,7 @@ const controllerPairing = createControllerPairing({
     }
   },
   onPaired() {
-    if (settingsControl.isOpen()) settingsControl.close();
+    if (controllerPairing.isOpen() && settingsControl.isOpen()) settingsControl.close();
   },
 });
 
@@ -687,6 +688,7 @@ Promise.all([initialCatalogue.then(preloadCovers), player.ready]).then(async ([,
   await finishLoading(available);
   if (available) {
     for (const control of radioControls) control.inert = false;
+    controllerPairing.listenForAccount();
     allStations.filter(({ announce }) => announce).forEach(showNewStation);
   }
   watchStationCatalogue(() => updateStationCatalogue(true));

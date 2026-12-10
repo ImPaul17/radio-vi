@@ -238,6 +238,31 @@ async function showRememberedLogin() {
   return showLogin("verify");
 }
 
+async function chooseMobileMode() {
+  try {
+    const response = await serviceFetch(mediaUrl("controller/available"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+      cache: "no-store",
+      signal: AbortSignal.timeout(2500),
+    });
+    if (!response.ok || (await response.json()).available !== true) return "play";
+  } catch {
+    return "play";
+  }
+
+  const choice = document.getElementById("mobile-mode-choice");
+  choice.returnValue = "play";
+  document.body.setAttribute("data-mobile-choice", "");
+  await new Promise((resolve) => {
+    choice.addEventListener("close", resolve, { once: true });
+    choice.showModal();
+  });
+  document.body.removeAttribute("data-mobile-choice");
+  return choice.returnValue;
+}
+
 async function enter(accountSession) {
   session = accountSession;
   try {
@@ -252,6 +277,15 @@ async function enter(accountSession) {
   keypad.clear();
   form.reset();
   beginLoading();
+  if (mobileDevice && (await chooseMobileMode()) === "controller") {
+    window.addEventListener("pageshow", function resumeRadio({ persisted }) {
+      if (!persisted) return;
+      window.removeEventListener("pageshow", resumeRadio);
+      void import("./app.js").catch(showUnavailable);
+    });
+    location.assign(new URL("../controller.html#cuenta", import.meta.url));
+    return;
+  }
   await import("./app.js");
 }
 

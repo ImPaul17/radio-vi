@@ -26,7 +26,7 @@ function drawCode(canvas, url) {
   }
 }
 
-export function createControllerPairing({ relay, getScene, onViewChange, onPaired, onPress }) {
+export function createControllerPairing({ relay, getScene, accountPairing, onViewChange, onPaired, onPress }) {
   const panel = document.getElementById("controller-pairing");
   const hint = document.getElementById("controller-pairing-status");
   const canvas = document.getElementById("controller-qr");
@@ -43,6 +43,8 @@ export function createControllerPairing({ relay, getScene, onViewChange, onPaire
   let paired = false;
   let hasCode = false;
   let attempt = 0;
+  let listeningForAccount = false;
+  let reconnectTimer;
   let notifyGamepad;
 
   function render() {
@@ -61,6 +63,8 @@ export function createControllerPairing({ relay, getScene, onViewChange, onPaire
 
   const host = createHostController({
     relay,
+    accountPairing,
+    getScene,
     onStatus(next) {
       state = next;
       if (state !== "connected") clearFrames();
@@ -70,6 +74,7 @@ export function createControllerPairing({ relay, getScene, onViewChange, onPaire
         hasCode = false;
         onPaired();
       }
+      if (state === "error") scheduleReconnect();
       render();
     },
     onFrame(frame) {
@@ -91,6 +96,8 @@ export function createControllerPairing({ relay, getScene, onViewChange, onPaire
   }
 
   async function begin() {
+    clearTimeout(reconnectTimer);
+    reconnectTimer = undefined;
     endSession();
     const request = attempt;
     try {
@@ -105,15 +112,28 @@ export function createControllerPairing({ relay, getScene, onViewChange, onPaire
       if (request !== attempt) return;
       endSession();
       state = "error";
+      scheduleReconnect();
     }
     render();
+  }
+
+  function reconnectIfIdle() {
+    if (listeningForAccount && !document.hidden && (state === "closed" || state === "error")) void begin();
+  }
+
+  function scheduleReconnect() {
+    if (!listeningForAccount || reconnectTimer !== undefined) return;
+    reconnectTimer = setTimeout(() => {
+      reconnectTimer = undefined;
+      reconnectIfIdle();
+    }, 5000);
   }
 
   function closeView() {
     if (panel.hidden) return false;
     panel.hidden = true;
     onViewChange(false);
-    if (!paired) endSession();
+    if (!paired && !listeningForAccount) endSession();
     return true;
   }
 
@@ -125,13 +145,23 @@ export function createControllerPairing({ relay, getScene, onViewChange, onPaire
   });
   disconnect.addEventListener("click", () => {
     onPress();
-    endSession();
+    if (listeningForAccount) void begin();
+    else endSession();
   });
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) clearFrames();
+    else reconnectIfIdle();
+  });
+  window.addEventListener("pageshow", ({ persisted }) => {
+    if (persisted) reconnectIfIdle();
   });
 
   return {
+    listenForAccount() {
+      if (!accountPairing) return;
+      listeningForAccount = true;
+      reconnectIfIdle();
+    },
     open() {
       if (!panel.hidden) return;
       panel.hidden = false;

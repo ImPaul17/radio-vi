@@ -16,7 +16,7 @@ from threading import Lock
 from time import monotonic
 from urllib.parse import parse_qs, unquote
 
-from controller_relay import ControllerRelay, RELAY_ROUTES, RelayError
+from controller_relay import ACCOUNT_RELAY_ROUTES, ControllerRelay, RELAY_ROUTES, RelayError
 from fu_releases import start_fu_release_importer
 from managed_stations import ManagedStations
 from radio_accounts import (
@@ -44,7 +44,7 @@ ACCOUNT_ROUTES = frozenset((
     "/api/login", "/api/logout", "/api/pin", "/api/pin/format", "/api/pin/migrate", "/api/pin/recover",
     "/api/pin/verify", "/api/stations",
 ))
-HOST_RELAY_ROUTES = frozenset(("/controller/session", "/controller/poll", "/controller/close"))
+AUTHENTICATED_RELAY_ROUTES = ACCOUNT_RELAY_ROUTES | frozenset(("/controller/session", "/controller/poll", "/controller/close"))
 CORS_HEADERS = ("Authorization", "Content-Type", "Range", "If-Range")
 
 
@@ -405,9 +405,10 @@ class RadioHandler(SimpleHTTPRequestHandler):
             if self.path in ACCOUNT_ROUTES:
                 self.handle_account(self.read_json(MAX_ACCOUNT_BODY))
                 return
-            if self.path in HOST_RELAY_ROUTES:
-                self.require_profile()
-            result = self.relay.handle(self.path, self.read_json(MAX_CONTROLLER_BODY))
+            account = None
+            if self.path in AUTHENTICATED_RELAY_ROUTES:
+                _, account = username_key(self.require_profile()["username"])
+            result = self.relay.handle(self.path, self.read_json(MAX_CONTROLLER_BODY), account=account)
             self.send_json(HTTPStatus.OK, result)
         except RelayError as error:
             self.send_json(error.status, {"error": str(error)})

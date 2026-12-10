@@ -6,21 +6,25 @@ const statusLine = document.getElementById("controller-status");
 const disconnectButton = document.getElementById("controller-disconnect");
 const exitLink = document.getElementById("controller-exit");
 const portrait = matchMedia("(orientation: portrait)");
-const scene = new URLSearchParams(location.search).get("scene");
-if (["coast", "marsh", "city", "harbor", "road", "club"].includes(scene)) {
-  document.querySelector(".controller-photo").style.backgroundImage = `url("assets/${scene}.webp")`;
+function showScene(scene) {
+  if (["coast", "marsh", "city", "harbor", "road", "club"].includes(scene)) {
+    document.querySelector(".controller-photo").style.backgroundImage = `url("assets/${scene}.webp")`;
+  }
 }
+showScene(new URLSearchParams(location.search).get("scene"));
 const responses = {
   connecting: "Conectando con Radio VI…",
   connected: "Mando conectado",
   disconnected: "Reconectando con Radio VI…",
   invalid: "Escanea un QR nuevo desde Ajustes",
+  "account-unavailable": "Abre Radio VI con la misma cuenta en el ordenador.",
   closed: "Mando desconectado",
 };
 const resetControls = [];
 let connected = false;
 
 const controller = createMobileController({
+  onScene: showScene,
   onStatus(status) {
     connected = status === "connected";
     screen.inert = !connected;

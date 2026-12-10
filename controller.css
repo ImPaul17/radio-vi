@@ -15,6 +15,7 @@ button:focus-visible, .stick:focus-visible, #controller-exit:focus-visible { out
 
 .controller-surface {
   --height-unit: 1svh;
+  --width-unit: 1svw;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
@@ -76,8 +77,11 @@ button:focus-visible, .stick:focus-visible, #controller-exit:focus-visible { out
 .controller-deck {
   --side-left: max(4%, calc(var(--safe-left) + 8px));
   --side-right: max(4%, calc(var(--safe-right) + 8px));
-  --face-step: clamp(38px, calc(var(--height-unit) * 14), 70px);
-  --stick-size: clamp(62px, calc(var(--height-unit) * 29), 145px);
+  --face-step: clamp(32px, min(calc(var(--height-unit) * 13), calc(var(--width-unit) * 7.5)), 64px);
+  --stick-size: clamp(52px, min(calc(var(--height-unit) * 26), calc(var(--width-unit) * 15)), 128px);
+  --shoulder-top: max(4%, calc(var(--safe-top) + 4px));
+  --shoulder-height: clamp(29px, calc(var(--height-unit) * 11), 54px);
+  --cluster-top: max(36%, calc(var(--shoulder-top) + var(--shoulder-height) * 2 + 11px));
   position: relative;
   width: min(100%, 1000px);
   height: min(100%, 500px);
@@ -88,12 +92,9 @@ button:focus-visible, .stick:focus-visible, #controller-exit:focus-visible { out
 .pad-button {
   min-width: 0;
   padding: 0;
-  border: 1px solid #f9f8f44a;
-  background: #1a1328b3;
-  box-shadow: 0 5px 10px #160f1a47;
-  transition: background 120ms ease, border-color 120ms ease;
+  border: 0;
+  background: transparent;
 }
-.pad-button[data-held] { background: #51454fbd; border-color: #fffb; }
 
 .pad-glyph {
   --glyph-size: 32px;
@@ -119,16 +120,15 @@ button:focus-visible, .stick:focus-visible, #controller-exit:focus-visible { out
 
 .shoulders {
   position: absolute;
-  inset-block-start: max(4%, calc(var(--safe-top) + 4px));
+  inset-block-start: var(--shoulder-top);
   display: grid;
-  grid-template-rows: repeat(2, clamp(30px, calc(var(--height-unit) * 12), 57px));
+  grid-template-rows: repeat(2, var(--shoulder-height));
   gap: 5px;
   width: clamp(61px, calc(var(--height-unit) * 23), 113px);
 }
 .shoulders-left { inset-inline-start: var(--side-left); }
 .shoulders-right { inset-inline-end: var(--side-right); }
-.shoulder-button { border-radius: 9px; }
-.shoulder-button .pad-glyph { --glyph-size: clamp(27px, calc(var(--height-unit) * 10), 48px); }
+.shoulder-button .pad-glyph { --glyph-size: clamp(27px, calc(var(--height-unit) * 10.5), 52px); }
 
 .select-button {
   position: absolute;
@@ -137,46 +137,61 @@ button:focus-visible, .stick:focus-visible, #controller-exit:focus-visible { out
   width: clamp(48px, calc(var(--height-unit) * 16), 72px);
   height: clamp(38px, calc(var(--height-unit) * 12), 55px);
   transform: translateX(-50%);
-  border-radius: 10px;
 }
 .select-button .pad-glyph { --glyph-size: clamp(25px, calc(var(--height-unit) * 8), 35px); }
 
-.face-buttons {
+:is(.face-buttons, .direction-pad) {
   position: absolute;
-  inset-block-start: 37%;
-  inset-inline-end: var(--side-right);
+  inset-block-start: var(--cluster-top);
   display: grid;
   grid-template: repeat(3, var(--face-step)) / repeat(3, var(--face-step));
 }
-.face-button { margin: 2px; border-radius: 50%; }
-.face-button .pad-glyph { --glyph-size: calc(var(--face-step) * .76); }
-.triangle { grid-area: 1 / 2; }
-.square { grid-area: 2 / 1; }
-.circle { grid-area: 2 / 3; }
-.cross { grid-area: 3 / 2; }
+.face-buttons { inset-inline-end: var(--side-right); }
+.face-button .pad-glyph { --glyph-size: calc(var(--face-step) * .87); }
+:is(.triangle, .direction-up) { grid-area: 1 / 2; }
+:is(.square, .direction-left) { grid-area: 2 / 1; }
+:is(.circle, .direction-right) { grid-area: 2 / 3; }
+:is(.cross, .direction-down) { grid-area: 3 / 2; }
+
+.direction-pad { inset-inline-start: var(--side-left); }
+.direction-art {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 118%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  filter: drop-shadow(1px 0 #000) drop-shadow(-1px 0 #000) drop-shadow(0 1px #000) drop-shadow(0 -1px #000);
+  pointer-events: none;
+}
+.direction-art img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.direction-art [data-direction-art] { visibility: hidden; }
+[data-direction-art="up"] { clip-path: polygon(0 0, 100% 0, 50% 50%); }
+[data-direction-art="down"] { clip-path: polygon(50% 50%, 100% 100%, 0 100%); }
+[data-direction-art="left"] { clip-path: polygon(0 0, 50% 50%, 0 100%); }
+[data-direction-art="right"] { clip-path: polygon(50% 50%, 100% 0, 100% 100%); }
+.direction-pad:has(.direction-up:is([data-held], :focus-visible)) [data-direction-art="up"],
+.direction-pad:has(.direction-down:is([data-held], :focus-visible)) [data-direction-art="down"],
+.direction-pad:has(.direction-left:is([data-held], :focus-visible)) [data-direction-art="left"],
+.direction-pad:has(.direction-right:is([data-held], :focus-visible)) [data-direction-art="right"] { visibility: visible; }
 
 .stick {
   position: absolute;
   inset-block-end: max(11%, calc(var(--safe-bottom) + 10px));
   width: var(--stick-size);
   aspect-ratio: 1;
-  border: 2px solid #f9f8f45e;
+  border: 1px solid #f9f8f44a;
   border-radius: 50%;
-  background: radial-gradient(circle, #110d21b8, #292135a3);
-  box-shadow: inset 0 3px 15px #160f1a99;
+  box-shadow: 0 0 0 1px #0006;
   cursor: grab;
 }
 .stick[data-held] { cursor: grabbing; }
-.stick-left { inset-inline-start: max(21%, calc(var(--safe-left) + 10px)); }
-.stick-right { inset-inline-end: calc(var(--side-right) + var(--face-step) * 3 + 9px); }
+.stick-left { inset-inline-start: calc(var(--side-left) + var(--face-step) * 3 + 10px); }
+.stick-right { inset-inline-end: calc(var(--side-right) + var(--face-step) * 3 + 10px); }
 .stick-thumb {
   display: grid;
   place-items: center;
   width: 61%;
   aspect-ratio: 1;
-  border-radius: 50%;
-  background: #1a1328;
-  box-shadow: 0 5px 11px #08051193;
   transform: translate(var(--stick-x, 0), var(--stick-y, 0));
   transition: transform 120ms ease-out;
   pointer-events: none;
@@ -187,6 +202,7 @@ button:focus-visible, .stick:focus-visible, #controller-exit:focus-visible { out
 @media (orientation: portrait) {
   .controller-surface {
     --height-unit: 1svw;
+    --width-unit: 1svh;
     --safe-top: env(safe-area-inset-right, 0px);
     --safe-right: env(safe-area-inset-bottom, 0px);
     --safe-bottom: env(safe-area-inset-left, 0px);
