@@ -39,6 +39,7 @@
 .release-header {
   display: grid;
   justify-items: center;
+  gap: 12px;
   margin-bottom: clamp(24px, 5vw, 48px);
 }
 

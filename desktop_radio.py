@@ -121,9 +121,9 @@ class RadioPanel:
         self.canvas = tk.Canvas(window, width=width, height=height, bd=0, highlightthickness=0, bg=PILL)
         self.canvas.pack(fill="both", expand=True)
         self.draw_background(width, height)
-        self.logo = self.brand_image("radio-vi-logo-neon.png", "radio-vi-logo.png")
+        self.logo = self.brand_image("radio-vi-brand.png")
         self.draw_logo(family)
-        icon = self.brand_image("favicon.ico")
+        icon = self.brand_image("radio-vi-icon.ico")
         if icon:
             window.iconphoto(True, *[
                 self.photo(ImageOps.pad(icon, (size, size), Image.Resampling.LANCZOS)) for size in (32, 48, 64)

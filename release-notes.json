@@ -1,6 +1,13 @@
 {
   "releases": [
     {
+      "date": "2026-12-11",
+      "version": "0.6.1",
+      "changes": [
+        "Radio VI estrena logo e icono. La pantalla de entrada ahora muestra «Cargando…»."
+      ]
+    },
+    {
       "date": "2026-12-10",
       "version": "0.6.0",
       "changes": [

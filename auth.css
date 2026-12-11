@@ -32,6 +32,8 @@ body:has(.radio-login:not([hidden])) :is(.selector, .playback-dock) { visibility
   letter-spacing: .04em;
 }
 
+.radio-login-form h1 img { display: block; width: min(220px, 100%, 40vh); height: auto; margin: auto; }
+
 .radio-login-step { display: grid; gap: 12px; }
 .radio-login-field { display: grid; gap: 4px; }
 

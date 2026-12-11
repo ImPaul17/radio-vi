@@ -52,7 +52,7 @@ def public_files(root, *, media_only=False):
     paths = {
         "index.html", "style.css", "auth.css", "my-stations.css", "account.css", "controller.html", "controller.css",
         "notas-de-parche.html", "release-notes.css", "release-notes.json",
-        "assets/favicon.ico",
+        "assets/favicon.ico", "assets/radio-vi-icon.ico",
         "media/fonts/GTAArtDeco-Condensed-Bold.ttf",
         f"{MEDIA_DIRECTORY}/power.wav",
         f"{MEDIA_DIRECTORY}/tune.wav",
