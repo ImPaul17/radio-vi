@@ -10,7 +10,7 @@ export function readPreferences() {
   }
 }
 
-export function createSettingsControl({ onOpen, onClose, onMove, onSelect, onShuffleChange, onEffectsChange, onController, onAccount, onBack }) {
+export function createSettingsControl({ onOpen, onClose, onMove, onSelect, onShuffleChange, onEffectsChange, onController, onAccount, onPromotion, onBack }) {
   const toggle = document.getElementById("settings-toggle");
   const dialog = document.getElementById("settings-dialog");
   const options = document.getElementById("settings-options");
@@ -24,10 +24,12 @@ export function createSettingsControl({ onOpen, onClose, onMove, onSelect, onShu
   ];
   const account = document.getElementById("account-settings");
   const controller = document.getElementById("controller-settings");
+  const promotion = document.getElementById("promotion-settings");
   const patchNotes = document.getElementById("patch-notes-link");
   const links = new Map([
     [controller, { label: "Abrir mando móvil", open: onController }],
     [account, { label: "Abrir mi cuenta", open: onAccount }],
+    [promotion, { label: "Introducir promoción", open: onPromotion }],
     [patchNotes, { label: "Abrir notas de parche (pestaña nueva)", open: onSelect }],
   ]);
   const choices = [...toggles.map(({ input }) => input), ...links.keys()];
@@ -145,6 +147,7 @@ export function createSettingsControl({ onOpen, onClose, onMove, onSelect, onShu
       dialog.setAttribute("aria-label", open ? "Mis emisoras" : "Mi cuenta");
     },
     showAccount: (open) => showSubview(open, account, "Mi cuenta"),
+    showPromotion: (open) => showSubview(open, promotion, "Introducir promoción"),
     showController: (open) => showSubview(open, controller, "Mando móvil"),
   };
 }

@@ -4,6 +4,18 @@ import { renderStationName } from "./station-name.js";
 
 const labels = new Map([["extra", "Extra Radio"], ["radio", "Radio"], ["demand", "Bajo Demanda"]]);
 const refreshInterval = 4000;
+const privateCovers = new Map();
+
+// An <img> cannot send the Pages session header. Keep private artwork in this tab.
+async function privateCover(path) {
+  if (!privateCovers.has(path)) {
+    const response = await serviceFetch(mediaUrl(path), { cache: "no-store", signal: AbortSignal.timeout(6000) });
+    if (!response.ok) throw new Error("Portada no disponible");
+    const artwork = await response.blob();
+    if (!privateCovers.has(path)) privateCovers.set(path, URL.createObjectURL(artwork));
+  }
+  return privateCovers.get(path);
+}
 
 export async function fetchStationCatalogue() {
   const response = await serviceFetch(mediaUrl("api/catalog"), { cache: "no-store", signal: AbortSignal.timeout(6000) });
@@ -18,15 +30,24 @@ export async function fetchStationCatalogue() {
     const image = builtin ? cover : `assets/covers/${cover}`;
     const idPattern = builtin ? /^[a-z0-9][a-z0-9-]{0,62}$/ : /^managed-[a-z0-9-]{1,40}$/;
     if (typeof id !== "string" || !idPattern.test(id) || typeof name !== "string" || !name.trim() ||
-        !labels.has(section) || typeof image !== "string" || !/^assets\/covers\/\d+-[a-z0-9-]+\.webp$/.test(image)) return;
+        !labels.has(section) || typeof image !== "string") return;
+    const gold = builtin && record.gold === true;
+    if (gold) {
+      const folder = `media/radio-local/extra-radio/${id}/`;
+      if (!image.startsWith(folder) || !/^[a-z0-9-]+\.webp$/.test(image.slice(folder.length))) return;
+    } else if (!/^assets\/covers\/\d+-[a-z0-9-]+\.webp$/.test(image)) return;
     incoming.set(id, { id, name, mode: section, section: labels.get(section),
       scene: builtin && Number.isInteger(scene) && scene >= 0 && scene < 6 ? scene : 2,
-      cover: mediaUrl(image).href, monogram: builtin && typeof monogram === "string" ? monogram : name.trim().slice(0, 2).toUpperCase(),
+      cover: gold ? image : mediaUrl(image).href, gold, release: gold ? record.release : undefined,
+      monogram: builtin && typeof monogram === "string" ? monogram : name.trim().slice(0, 2).toUpperCase(),
       announce: builtin && record.announce === true });
   }
 
   if (Array.isArray(builtIn)) builtIn.forEach((station) => add(station, true));
   stations.forEach((station) => { if (!incoming.has(station?.id)) add(station, false); });
+  for (const station of incoming.values()) {
+    if (station.gold) station.cover = await privateCover(station.cover);
+  }
   return { stations: [...incoming.values()], libraryVersion };
 }
 
@@ -62,7 +83,8 @@ export function createStationAnnouncement(tuneStation, canShow) {
     current = pending.shift();
     if (!current) return;
     cover.src = current.cover;
-    section.textContent = `Nueva emisora · ${current.section}`;
+    panel.toggleAttribute("data-gold", Boolean(current.gold));
+    section.textContent = `${current.gold ? "Emisora desbloqueada" : "Nueva emisora"} · ${current.section}`;
     renderStationName(title, current.name, current.id);
     panel.showModal();
     tune.focus({ preventScroll: true });

@@ -129,6 +129,15 @@ async function getPinLength(username) {
   throw new Error("El servidor no pudo indicar la longitud del PIN.");
 }
 
+export async function redeemPromotion(code) {
+  try {
+    return await request("promotions", { code });
+  } catch (error) {
+    if (error.status === 401 && !error.staleSession) location.reload();
+    throw error;
+  }
+}
+
 export async function saveStations(stations) {
   try {
     session = await request("stations", { stations });

@@ -32,6 +32,8 @@ export default [
   {"id":"managed-32-starline","name":"STARLINE ∞","section":"extra","cover":"assets/covers/32-starline.webp","monogram":"SL","scene":2},
   {"id":"flamenka-tv","name":"Flamenka TV","section":"extra","cover":"assets/covers/33-flamenka-tv.webp","monogram":"FT","scene":5},
   {"id":"ph0nk-radi0","name":"PH0NK RADI0","section":"extra","cover":"assets/covers/34-ph0nk-radi0.webp","monogram":"PR","scene":4},
-  {"id":"big-bald-radio","name":"Big Bald Radio","section":"extra","cover":"assets/covers/35-big-bald-radio.webp","monogram":"BBR","scene":4,"announce":true},
+  {"id":"big-bald-radio","name":"Big Bald Radio","section":"extra","cover":"assets/covers/35-big-bald-radio.webp","monogram":"BBR","scene":4},
+  {"id":"duroxtremo","name":"DuroXtremo","section":"extra","cover":"assets/covers/36-duroxtremo.webp","monogram":"DX","scene":4,"announce":true},
+  {"id":"rumbeta-fm","name":"Rumbeta FM","section":"extra","cover":"assets/covers/37-rumbeta-fm.webp","monogram":"RF","scene":3,"announce":true},
   {"id":"sniper-la-perle","name":"The Sniper of La Perle","section":"demand","cover":"assets/covers/24-the-sniper-of-la-perle.webp","monogram":"LP"}
 ];

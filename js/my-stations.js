@@ -42,6 +42,7 @@ function stationRow(station, actions) {
   const caption = document.createElement("span");
   const title = document.createElement("strong");
   renderStationName(title, station.name, station.id);
+  title.toggleAttribute("data-gold", Boolean(station.gold));
   const section = document.createElement("small");
   section.textContent = station.section;
   caption.append(title, section);

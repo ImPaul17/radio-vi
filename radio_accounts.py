@@ -103,6 +103,11 @@ class AccountStore:
                     alias TEXT PRIMARY KEY,
                     account TEXT NOT NULL REFERENCES accounts(key) ON DELETE CASCADE
                 );
+                CREATE TABLE IF NOT EXISTS station_unlocks (
+                    account TEXT NOT NULL REFERENCES accounts(key) ON DELETE CASCADE,
+                    station TEXT NOT NULL,
+                    PRIMARY KEY (account, station)
+                );
                 CREATE TABLE IF NOT EXISTS account_pin_lengths (
                     account TEXT PRIMARY KEY REFERENCES accounts(key) ON DELETE CASCADE,
                     salt BLOB NOT NULL,
@@ -339,9 +344,28 @@ class AccountStore:
     @staticmethod
     def _profile(db, digest, now):
         result = db.execute(f"""
-            SELECT username, stations FROM accounts WHERE key = ({AUTHENTICATED_ACCOUNT})
+            SELECT username, stations, key FROM accounts WHERE key = ({AUTHENTICATED_ACCOUNT})
         """, (digest, now)).fetchone()
-        return {"username": result[0], "stations": json.loads(result[1])} if result else None
+        if not result:
+            return None
+        profile = {"username": result[0], "stations": json.loads(result[1])}
+        unlocked = db.execute("SELECT station FROM station_unlocks WHERE account = ?", (result[2],))
+        profile["unlockedStations"] = [row[0] for row in unlocked]
+        return profile
+
+    def unlock_station(self, token, station):
+        digest = token_digest(token)
+        if digest is None:
+            return None
+        with self._connect() as db:
+            now = int(time())
+            result = db.execute(f"""
+                INSERT OR IGNORE INTO station_unlocks (account, station)
+                SELECT key, ? FROM accounts WHERE key = ({AUTHENTICATED_ACCOUNT})
+            """, (station, digest, now))
+            if result.rowcount:
+                return True
+            return False if self._profile(db, digest, now) else None
 
     def profile(self, token):
         digest = token_digest(token)
@@ -358,7 +382,7 @@ class AccountStore:
         if digest is not None:
             return f"{digest.hex()}.{self._media_signature(digest).hex()}"
 
-    def allows_media(self, token):
+    def allows_media(self, token, required_station=None):
         match = MEDIA_TOKEN_PATTERN.fullmatch(token) if isinstance(token, str) else None
         if not match:
             return False
@@ -366,7 +390,8 @@ class AccountStore:
         if not compare_digest(self._media_signature(digest), signature):
             return False
         with self._connect() as db:
-            return db.execute(AUTHENTICATED_ACCOUNT, (digest, int(time()))).fetchone() is not None
+            profile = self._profile(db, digest, int(time()))
+            return profile is not None and (not required_station or required_station in profile["unlockedStations"])
 
     def save_stations(self, token, stations):
         digest = token_digest(token)

@@ -7,8 +7,9 @@ import { createVolumeControl } from "./volume.js";
 import { createSettingsControl } from "./settings.js";
 import { createControllerPairing } from "./controller-pairing.js";
 import { radioFontReady } from "./radio-font.js";
-import { session, changePin, finishLoading, logout, saveStations, verifyPin } from "./auth.js";
+import { session, changePin, finishLoading, logout, redeemPromotion, saveStations, verifyPin } from "./auth.js";
 import { createAccountPanel } from "./account.js";
+import { createPromotionPanel } from "./promotion.js";
 import { createMyStationsEditor } from "./my-stations.js";
 import { setPinSoundsEnabled } from "./pin-sounds.js";
 import { createStationAnnouncement, fetchStationCatalogue, watchStationCatalogue } from "./managed-stations.js";
@@ -133,6 +134,7 @@ const settingsControl = createSettingsControl({
   onShuffleChange: player.setShuffle,
   onController: controllerPairing.open,
   onAccount: () => accountPanel.open(),
+  onPromotion: () => promotionPanel.open(),
   onBack() {
     const subview = activeSettingsSubview();
     if (subview) {
@@ -147,6 +149,22 @@ const settingsControl = createSettingsControl({
       effect.muted = !enabled;
       if (effect.muted) effect.pause();
     }
+  },
+});
+
+const promotionPanel = createPromotionPanel({
+  onViewChange(open) {
+    settingsControl.showPromotion(open);
+    playPowerSound();
+  },
+  onMove: () => player.playTune(),
+  onSelect: playPowerSound,
+  onRedeem: redeemPromotion,
+  onUnlock() {
+    settingsControl.close();
+    void updateStationCatalogue(true).catch(() => {
+      // The periodic catalogue check will pick up the unlock on its next pass.
+    });
   },
 });
 
@@ -204,14 +222,21 @@ const announcements = createStationAnnouncement((station) => {
 }, () => !settingsControl.isOpen());
 
 let lastLibraryVersion;
+let catalogueRefresh = Promise.resolve();
 
-async function updateStationCatalogue(live = false) {
+function updateStationCatalogue(live = false) {
+  const pending = catalogueRefresh.then(() => refreshStationCatalogue(live));
+  catalogueRefresh = pending.catch(() => {});
+  return pending;
+}
+
+async function refreshStationCatalogue(live) {
   const { stations, libraryVersion } = await fetchStationCatalogue();
-  const added = stations.filter(({ id }) => !catalogById.has(id));
-  if (live && (added.length || libraryVersion !== lastLibraryVersion)) {
+  if (live && (libraryVersion !== lastLibraryVersion || stations.some(({ id }) => !catalogById.has(id)))) {
     if (!await player.refreshLibrary()) return;
     lastLibraryVersion = libraryVersion;
   }
+  const added = stations.filter(({ id }) => !catalogById.has(id));
   if (!added.length) return;
   const tunedByMode = modes.map((name) => [name, shelves[name][positions[name]]?.id]);
   const order = new Map(stations.map(({ id }, index) => [id, index]));
@@ -248,6 +273,7 @@ function showNewStation(station) {
 }
 
 function activeSettingsSubview() {
+  if (promotionPanel.isOpen()) return promotionPanel;
   if (accountPanel.isOpen()) return accountPanel;
   if (myStationsEditor.isOpen()) return myStationsEditor;
   return null;
@@ -351,6 +377,7 @@ function stationCard(station, index, offset) {
   button.type = "button";
   button.className = "card";
   button.dataset.station = station.id;
+  button.toggleAttribute("data-gold", Boolean(station.gold));
   button.setAttribute("aria-label", station.name);
   button.title = station.name;
   if (offset === 0) button.setAttribute("aria-current", "true");
@@ -414,6 +441,7 @@ function renderInfo() {
   const station = currentStation();
   const artist = $("station-artist");
   renderStationName($("station-name"), station?.name ?? emptyPersonalShelf.name, station?.id);
+  $("station-name").toggleAttribute("data-gold", Boolean(station?.gold));
   $("station-track").textContent = station ? (radioOff ? "Apagada" : nowPlaying?.title ?? station.track ?? "") : "Añade emisoras desde Ajustes";
   artist.textContent = !station || radioOff ? "" : nowPlaying?.artist ?? station.artist ?? "";
   artist.title = station && !radioOff && nowPlaying?.writers ? `Composición · ${nowPlaying.writers}` : "";
@@ -605,6 +633,7 @@ wireControls({
   gridNavigation: (context) => context.startsWith("account-pin-"),
   getContext() {
     if (announcements.isOpen()) return "announcement";
+    if (promotionPanel.isOpen()) return "promotion";
     if (accountPanel.isOpen()) return accountPanel.getKeypadContext() ?? "account";
     if (myStationsEditor.isOpen()) return "my-stations";
     if (settingsControl.isOpen() && controllerPairing.isOpen()) return "controller-pairing";

@@ -129,6 +129,10 @@
   box-shadow: 0 0 0 1px #fff5, 0 3px 8px #100d18a8;
 }
 
+.release-note-with-cover[data-gold] img {
+  box-shadow: 0 0 0 2px var(--gold), 0 0 15px #ffb23a66;
+}
+
 .release-status {
   margin: 0;
   font-size: 1.1rem;

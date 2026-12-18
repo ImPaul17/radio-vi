@@ -1,6 +1,6 @@
 # Radio VI
 
-Selector web con 24 emisoras en **Radio**, The Sniper of La Perle en **Bajo Demanda**, y Los Diozes FM, Huelintown FM, Boom-Bap Rap, Palmeo FM, Hybrid.2000, FU Soundz, STARLINE ∞, Flamenka TV, PH0NK RADI0 y Big Bald Radio en **Extra Radio**. Las listas de todas las emisoras mantienen el orden del catálogo. Usa HTML, CSS y JavaScript, sin paso de compilación.
+Selector web con 24 emisoras en **Radio**, The Sniper of La Perle en **Bajo Demanda**, y Los Diozes FM, Huelintown FM, Boom-Bap Rap, Palmeo FM, Hybrid.2000, FU Soundz, STARLINE ∞, Flamenka TV, PH0NK RADI0, Big Bald Radio, DuroXtremo y Rumbeta FM en **Extra Radio**. Las listas de todas las emisoras mantienen el orden del catálogo. Usa HTML, CSS y JavaScript, sin paso de compilación.
 
 ## Abrir en local
 
@@ -10,6 +10,7 @@ Desde la carpeta del proyecto, ejecuta `python serve.py` y abre [Radio VI](http:
 - Arrastra hacia arriba para acceder a **Extra Radio** y una vez más para abrir **Mis emisoras**. Baja desde **Radio** para escuchar The Sniper of La Perle en **Bajo Demanda**. También puedes usar ↑ y ↓ o el stick derecho. El selector siempre muestra tres secciones.
 - En **Ajustes → Mi cuenta → Mis emisoras** puedes buscar y añadir emisoras de cualquier sección. Arrastra la selección o usa sus flechas para ordenarla y pulsa **Guardar**. El orden se guarda en tu cuenta.
 - En **Ajustes → Mi cuenta** puedes consultar el usuario activo y elegir **Cambiar PIN** o **Cerrar sesión**. Al cambiar el PIN, la sesión actual sigue activa y las demás sesiones deben volver a identificarse.
+- En **Ajustes → Introducir promoción**, escribe un código de 3 a 18 caracteres y pulsa **Canjear**. Las emisoras desbloqueadas se guardan en tu cuenta y también aparecen en las notas de parche.
 - **Ajustes → Notas de parche** abre el historial de versiones por fecha en otra pestaña. Las novedades de emisoras llevan su portada. Al publicar cambios en `release-notes.json`, el historial abierto se actualiza automáticamente.
 - En **Extra Radio** y **Mis emisoras**, el selector recorre la sección en bucle a partir de seis emisoras. Al intentar sintonizar un hueco vacío en una sección sin bucle, el carrusel vuelve al centro y suena el efecto de sintonía.
 - Selecciona una emisora para escucharla. Las flechas y L1/R1 también reproducen el efecto de sintonía.
@@ -44,7 +45,7 @@ Usa **Encender** y **Apagar** para controlar el servidor y el túnel de Cloudfla
 
 Abre **Gestionar emisoras** en el lanzador para consultar las emisoras agrupadas en Radio, Extra Radio y Bajo Demanda. Las emisoras propias de la web se registran en `js/station-shelves.js`, con sus pistas de audio local en `media/radio-local/manifest.json`. El listado también muestra las emisoras administradas que estén en `media/radio-local/managed-stations.sqlite3`. La radio abierta detecta las nuevas emisoras y los cambios de pistas del servidor.
 
-Para trasladar el servidor al portátil, copia el proyecto, `media/` y la base de cuentas a sus ubicaciones equivalentes con el servidor apagado. Incluye las portadas administradas de `assets/covers/` junto con el catálogo y el audio de `media/`. El portátil necesita Python, Git con acceso al repositorio y Cloudflare Tunnel.
+Para trasladar el servidor al portátil, copia el proyecto, `media/`, `private/promotions.json` y la base de cuentas a sus ubicaciones equivalentes con el servidor apagado. Incluye las portadas administradas de `assets/covers/` junto con el catálogo y el audio de `media/`. El portátil necesita Python, Git con acceso al repositorio y Cloudflare Tunnel.
 
 ## Tipografía
 

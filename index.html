@@ -162,12 +162,14 @@
       </div>
       <button class="settings-option" type="button" id="controller-settings" aria-expanded="false" aria-controls="controller-pairing"><span>Mando móvil</span></button>
       <button class="settings-option" type="button" id="account-settings" aria-expanded="false" aria-controls="account-panel"><span>Mi cuenta</span></button>
+      <button class="settings-option" type="button" id="promotion-settings" aria-expanded="false" aria-controls="promotion-form"><span>Introducir promoción</span></button>
       <a class="settings-option" id="patch-notes-link" href="notas-de-parche.html#desde-radio" target="_blank" rel="noopener" aria-label="Notas de parche (abre una pestaña nueva)"><span>Notas de parche</span></a>
       <div class="settings-stops" role="group" aria-label="Selector de opciones">
         <button class="settings-stop" type="button" aria-label="Seleccionar reproducción aleatoria"></button>
         <button class="settings-stop" type="button" aria-label="Seleccionar efectos de sonido"></button>
         <button class="settings-stop" type="button" aria-label="Seleccionar mando móvil"></button>
         <button class="settings-stop" type="button" aria-label="Seleccionar mi cuenta"></button>
+        <button class="settings-stop" type="button" aria-label="Seleccionar introducir promoción"></button>
         <button class="settings-stop" type="button" aria-label="Seleccionar notas de parche"></button>
       </div>
       <img id="settings-guide" src="assets/right-stick.png" alt="" width="31" height="31" draggable="false">
@@ -208,6 +210,16 @@
         <button class="playback-action" id="my-stations-save" type="button"><img class="controller-symbol cross" src="assets/controller-cross.png" alt="" width="27" height="27" draggable="false"> Guardar</button>
       </footer>
     </section>
+    <form id="promotion-form" aria-labelledby="promotion-title" novalidate hidden>
+      <h2 id="promotion-title">Introducir promoción</h2>
+      <label for="promotion-code">Código de 3 a 18 caracteres</label>
+      <input id="promotion-code" type="text" minlength="3" maxlength="18" required autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" aria-describedby="promotion-status">
+      <p id="promotion-status" role="status"></p>
+      <div class="promotion-actions">
+        <button class="playback-action" type="submit" id="promotion-submit"><img class="controller-symbol cross" src="assets/controller-cross.png" alt="" width="27" height="27" draggable="false"> Canjear</button>
+        <button class="playback-action" type="button" id="promotion-back"><img class="controller-symbol" src="assets/controller-circle.png" alt="" width="27" height="27" draggable="false"> Atrás</button>
+      </div>
+    </form>
     <section id="account-panel" aria-labelledby="account-title" hidden>
       <header>
         <h2 id="account-title">Mi cuenta</h2>

@@ -1,4 +1,5 @@
 import "./radio-font.js";
+import { fetchStationCatalogue } from "./managed-stations.js";
 
 const list = document.getElementById("release-list");
 const status = document.getElementById("release-status");
@@ -20,7 +21,7 @@ back.addEventListener("click", (event) => {
   if (window.closed) event.preventDefault();
 });
 
-function renderNotes(releases) {
+function renderNotes(releases, rewards) {
   const content = document.createDocumentFragment();
   for (const { date, version, changes } of releases) {
     const article = document.createElement("article");
@@ -34,12 +35,16 @@ function renderNotes(releases) {
     revision.className = "release-version";
     revision.textContent = `Versión ${version}`;
 
-    for (const change of changes) {
+    const unlocked = rewards.filter((station) => station.release.version === version);
+    for (const change of [...changes, ...unlocked]) {
       const { text, cover } = typeof change === "string" ? { text: change } : change ?? {};
-      if (typeof text !== "string") continue;
+      const gold = unlocked.includes(change);
+      const description = gold ? change.release.text : text;
+      if (typeof description !== "string") continue;
       const item = document.createElement("li");
-      item.textContent = text;
-      if (typeof cover === "string" && /^assets\/covers\/[\w-]+\.webp$/.test(cover)) {
+      item.textContent = description;
+      item.toggleAttribute("data-gold", gold);
+      if (gold || (typeof cover === "string" && /^assets\/covers\/[\w-]+\.webp$/.test(cover))) {
         const artwork = document.createElement("img");
         artwork.className = "release-note-cover";
         artwork.alt = "";
@@ -72,9 +77,12 @@ async function refreshNotes() {
     const response = await fetch(source, { cache: "no-store", signal: AbortSignal.timeout(8000) });
     if (!response.ok) throw new Error("No se pudieron leer las notas.");
     const { releases } = await response.json();
-    const notes = JSON.stringify(releases);
+    // The public history stays readable even when the private server is offline.
+    const catalogue = await fetchStationCatalogue().catch(() => null);
+    const rewards = catalogue?.stations.filter((station) => station.gold && station.release) ?? [];
+    const notes = JSON.stringify([releases, rewards]);
     if (notes !== visibleNotes) {
-      renderNotes(releases);
+      renderNotes(releases, rewards);
       visibleNotes = notes;
     }
     status.hidden = releases.length > 0;
@@ -89,4 +97,5 @@ async function refreshNotes() {
 void refreshNotes();
 setInterval(refreshNotes, 30000);
 window.addEventListener("focus", refreshNotes);
+window.addEventListener("radio-session-changed", refreshNotes);
 document.addEventListener("visibilitychange", refreshNotes);

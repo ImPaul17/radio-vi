@@ -3,6 +3,7 @@
 import argparse
 from collections import defaultdict, deque
 from functools import lru_cache, partial
+from hashlib import sha256
 from http import HTTPStatus
 from http.cookies import CookieError, SimpleCookie
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -42,7 +43,7 @@ CATALOG_ROUTE = "/api/catalog"
 PLAYBACK_ORIGIN = "https://impaul17.github.io"
 ACCOUNT_ROUTES = frozenset((
     "/api/login", "/api/logout", "/api/pin", "/api/pin/format", "/api/pin/migrate", "/api/pin/recover",
-    "/api/pin/verify", "/api/stations",
+    "/api/pin/verify", "/api/stations", "/api/promotions",
 ))
 AUTHENTICATED_RELAY_ROUTES = ACCOUNT_RELAY_ROUTES | frozenset(("/controller/session", "/controller/poll", "/controller/close"))
 CORS_HEADERS = ("Authorization", "Content-Type", "Range", "If-Range")
@@ -113,6 +114,25 @@ def private_file(path):
     return path == MANIFEST_PATH or path.startswith(f"{MEDIA_DIRECTORY}/") and PurePosixPath(path).suffix.lower() in AUDIO_TYPES
 
 
+@lru_cache(maxsize=4)
+def read_promotions(path, version):
+    """Keep the promo codes, extra tracks and artwork out of the public catalogue."""
+    if not version:
+        return {}, {}
+    offers = json.loads(path.read_text(encoding="utf-8-sig"))
+    protected = {}
+    for offer in offers.values():
+        station = offer["station"]
+        station_id = station["id"]
+        folder = f"{MEDIA_DIRECTORY}/extra-radio/{station_id}/"
+        files = [station["cover"], *(f"{MEDIA_DIRECTORY}/{track['src']}" for track in offer["bonus"])]
+        for name in files:
+            if not name.startswith(folder) or not re.fullmatch(r"[a-z0-9-]+\.(?:webp|m4a|opus)", name[len(folder):]):
+                raise ValueError("Archivo de promoción no válido.")
+            protected[name] = station_id
+    return offers, protected
+
+
 class LoginAttempts:
     def __init__(self):
         self.lock = Lock()
@@ -148,7 +168,13 @@ class RadioHandler(SimpleHTTPRequestHandler):
         self.allowed_files = allowed_files
         self.media_paths = media_paths
         self.managed_stations = ManagedStations(kwargs.get("directory") or os.getcwd())
+        config = Path(kwargs.get("directory") or os.getcwd()) / "private/promotions.json"
+        self.promotions, self.reward_files = read_promotions(config, file_version(config))
         super().__init__(*args, **kwargs)
+
+    def unlocked_offers(self, profile):
+        return [offer for offer in self.promotions.values()
+                if offer["station"]["id"] in profile["unlockedStations"]]
 
     def public_path_allowed(self, path):
         root = Path(self.directory)
@@ -157,7 +183,7 @@ class RadioHandler(SimpleHTTPRequestHandler):
         try:
             relative = path.relative_to(root).as_posix()
             return (
-                (relative in self.allowed_files or self.managed_stations.allows_path(relative)
+                (relative in self.allowed_files or relative in self.reward_files or self.managed_stations.allows_path(relative)
                  or (private_file(relative) and relative in manifest_audio_paths(root)))
                 and path.resolve() == path
                 and path.is_file()
@@ -261,16 +287,17 @@ class RadioHandler(SimpleHTTPRequestHandler):
             raise RelayError(HTTPStatus.UNAUTHORIZED, "Inicia sesión para entrar en Radio VI.")
         return profile
 
-    def media_authorized(self):
-        if self.accounts.profile(self.session_token()) is not None:
-            return True
+    def media_authorized(self, required_station=None):
+        profile = self.accounts.profile(self.session_token())
+        if profile is not None:
+            return not required_station or required_station in profile["unlockedStations"]
         if not (self.pages_request() or self.same_origin_request()):
             return False
         try:
             tokens = parse_qs(self.path.partition("?")[2], max_num_fields=16).get("mediaToken", [])
         except ValueError:
             return False
-        return len(tokens) == 1 and self.accounts.allows_media(tokens[0])
+        return len(tokens) == 1 and self.accounts.allows_media(tokens[0], required_station)
 
     def send_profile(self, token, profile, *, issue_session=False):
         if self.pages_request():
@@ -367,6 +394,20 @@ class RadioHandler(SimpleHTTPRequestHandler):
         token, profile = result
         self.send_profile(token, profile, issue_session=True)
 
+    def redeem_promotion(self, payload):
+        self.require_profile()
+        code = payload.get("code")
+        if not isinstance(code, str) or not 3 <= len(code.strip()) <= 18:
+            raise RelayError(HTTPStatus.BAD_REQUEST, "El código debe tener entre 3 y 18 caracteres.")
+        offer = self.promotions.get(sha256(code.strip().upper().encode()).hexdigest())
+        if not offer:
+            raise RelayError(HTTPStatus.NOT_FOUND, "Código no válido.")
+        station = offer["station"]["id"]
+        unlocked = self.accounts.unlock_station(self.session_token(), station)
+        if unlocked is None:
+            raise RelayError(HTTPStatus.UNAUTHORIZED, "Inicia sesión para entrar en Radio VI.")
+        self.send_json(HTTPStatus.OK, {"station": station, "alreadyUnlocked": not unlocked})
+
     def handle_account(self, payload):
         if self.path == "/api/login":
             self.login(payload)
@@ -385,10 +426,17 @@ class RadioHandler(SimpleHTTPRequestHandler):
             self.migrate_pin(payload)
         elif self.path == "/api/pin/recover":
             self.recover_pin(payload)
+        elif self.path == "/api/promotions":
+            self.redeem_promotion(payload)
         else:
-            self.require_profile()
+            profile = self.require_profile()
+            selected = payload.get("stations")
+            for offer in self.promotions.values():
+                station = offer["station"]["id"]
+                if isinstance(selected, list) and station in selected and station not in profile["unlockedStations"]:
+                    raise RelayError(HTTPStatus.BAD_REQUEST, "Emisora no disponible.")
             try:
-                profile = self.accounts.save_stations(self.session_token(), payload.get("stations"))
+                profile = self.accounts.save_stations(self.session_token(), selected)
             except ValueError as error:
                 raise RelayError(HTTPStatus.BAD_REQUEST, str(error)) from error
             if profile is None:
@@ -470,7 +518,8 @@ class RadioHandler(SimpleHTTPRequestHandler):
             return True
         if route == CATALOG_ROUTE:
             try:
-                self.require_profile()
+                profile = self.require_profile()
+                rewards = [offer["station"] for offer in self.unlocked_offers(profile)]
                 manifest = Path(self.directory) / MANIFEST_PATH
                 version = f"{file_version(manifest)}/{file_version(self.managed_stations.database)}"
                 self.send_json(HTTPStatus.OK, {
@@ -478,8 +527,8 @@ class RadioHandler(SimpleHTTPRequestHandler):
                         {key: value for key, value in station.items() if key != "tracks"}
                         for station in self.managed_stations.list_stations()
                     ],
-                    "builtIn": self.managed_stations.built_in_shelves(),
-                    "libraryVersion": version,
+                    "builtIn": self.managed_stations.built_in_shelves() + rewards,
+                    "libraryVersion": version + "/" + ",".join(station["id"] for station in rewards),
                 })
             except RelayError as error:
                 self.send_json(error.status, {"error": str(error)})
@@ -518,9 +567,12 @@ class RadioHandler(SimpleHTTPRequestHandler):
         if not self.public_path_allowed(path):
             self.send_error(HTTPStatus.NOT_FOUND)
             return None
-        if private_file(relative):
+        reward = self.reward_files.get(relative)
+        if reward or private_file(relative):
             try:
-                if not self.media_authorized():
+                if not self.media_authorized(reward):
+                    if reward:
+                        raise RelayError(HTTPStatus.NOT_FOUND, "Archivo no disponible.")
                     raise RelayError(HTTPStatus.UNAUTHORIZED, "Inicia sesión para entrar en Radio VI.")
             except RelayError as error:
                 self.send_json(error.status, {"error": str(error)})
@@ -571,10 +623,11 @@ class RadioHandler(SimpleHTTPRequestHandler):
 
     def send_manifest(self, path):
         try:
-            self.require_profile()
+            profile = self.require_profile()
+            rewards = self.unlocked_offers(profile)
             stations = self.managed_stations.list_stations()
             has_base = self.public_path_allowed(path)
-            if not stations:
+            if not stations and not rewards:
                 if has_base:
                     self.private_response = True
                     return super().send_head()
@@ -583,7 +636,10 @@ class RadioHandler(SimpleHTTPRequestHandler):
             manifest = json.loads(path.read_text(encoding="utf-8-sig")) if has_base else {}
             if not isinstance(manifest, dict):
                 raise ValueError("El catálogo base no es válido.")
-            self.send_json(HTTPStatus.OK, {**manifest, **{station["id"]: station["tracks"] for station in stations}})
+            manifest.update({station["id"]: station["tracks"] for station in stations})
+            for offer in rewards:
+                manifest[offer["station"]["id"]] = manifest[offer["base"]] + offer["bonus"]
+            self.send_json(HTTPStatus.OK, manifest)
         except RelayError as error:
             self.send_json(error.status, {"error": str(error)})
         except (OSError, ValueError, sqlite3.Error):

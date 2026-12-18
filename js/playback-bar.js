@@ -265,6 +265,7 @@ export function createPlaybackBar({ onChoose, onStep, onSeek, onToggle }) {
       queue = state.queue;
       active = state.active;
       stationName = station.name;
+      playlistName.toggleAttribute("data-gold", Boolean(station.gold));
       $("playlist-count").textContent = queue.length + (queue.length === 1 ? " pista" : " pistas");
       resetSelection(true);
       fitWindow();
